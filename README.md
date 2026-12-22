@@ -176,6 +176,12 @@ Screen orientation is set to sensor-landscape-friendly, and the UI is built on a
 
 The repo is shared by several people/agents, so keep to these rules:
 
+> This world (the default `res://scenes/main.tscn`) is **World A**. Five more
+> worlds live in their own namespaced folders — see *Picking a world* at the end
+> of this file. Each world owns its own files and its own settings; nothing here
+> was overwritten to build another one.
+
+
 * **One system, one file.** If a change touches another system, add a public
   method and call it — don't rewrite someone else's file wholesale.
 * **Never reformat a file you are not changing.** Large diffs cause conflicts.
