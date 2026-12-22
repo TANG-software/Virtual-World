@@ -1,0 +1,14 @@
+# Godot 4
+.godot/
+/android/
+/build/
+/export/
+*.tmp
+*.translation
+export_credentials.cfg
+.DS_Store
+Thumbs.db
+
+# Never commit signing keys
+*.keystore
+*.jks

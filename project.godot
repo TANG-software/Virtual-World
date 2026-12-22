@@ -1,0 +1,64 @@
+; Engine configuration file.
+; Virtual World — procedural terrain sandbox.
+; Godot 4.4+ / Forward+ (desktop) with automatic Mobile renderer fallback.
+
+config_version=5
+
+[application]
+
+config/name="Virtual World"
+config/description="Endless procedural world: mountain ranges, plateaus, plains, rivers and ground fog. Desktop + mobile with on-screen controls."
+config/version="0.1.0"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.4", "Forward Plus")
+config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.06, 0.09, 0.13, 1)
+boot_splash/show_image=false
+
+[autoload]
+
+GameSettings="*res://scripts/autoload/game_settings.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=6
+window/vsync/vsync_mode=1
+
+[gui]
+
+theme/default_font_multichannel_signed_distance_field=true
+
+[layer_names]
+
+3d_physics/layer_1="terrain"
+3d_physics/layer_2="props"
+3d_physics/layer_3="player"
+3d_render/layer_1="world"
+3d_render/layer_2="water"
+3d_render/layer_3="sky"
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="mobile"
+textures/default_filters/anisotropic_filtering_level=3
+anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/screen_space_aa=0
+anti_aliasing/quality/use_taa=false
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+lights_and_shadows/directional_shadow/16_bits=false
+environment/defaults/default_clear_color=Color(0.42, 0.52, 0.63, 1)
+environment/volumetric_fog/volume_size=128
+environment/volumetric_fog/volume_depth=128
+occlusion_culling/use_occlusion_culling=true

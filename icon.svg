@@ -1,0 +1,22 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b4a6f"/>
+      <stop offset="0.55" stop-color="#7fa8c9"/>
+      <stop offset="1" stop-color="#dfe9ee"/>
+    </linearGradient>
+    <linearGradient id="rock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8f9aa6"/>
+      <stop offset="1" stop-color="#4a5560"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="22" fill="url(#sky)"/>
+  <circle cx="96" cy="34" r="11" fill="#ffe9b8" opacity="0.9"/>
+  <path d="M-4 96 L28 44 L50 78 L66 56 L100 96 Z" fill="url(#rock)"/>
+  <path d="M28 44 L38 61 L22 68 Z" fill="#eef4f8"/>
+  <path d="M66 56 L74 68 L58 72 Z" fill="#eef4f8"/>
+  <path d="M-4 100 L36 84 L70 96 L104 82 L132 96 L132 132 L-4 132 Z" fill="#3f6b3a"/>
+  <path d="M-4 112 C 30 104, 60 120, 132 108 L132 132 L-4 132 Z" fill="#2c4f2b"/>
+  <path d="M40 100 C 56 106, 74 108, 96 102" stroke="#8fd0e8" stroke-width="4" fill="none" opacity="0.85" stroke-linecap="round"/>
+  <rect x="0" y="104" width="128" height="24" fill="#ffffff" opacity="0.10"/>
+</svg>
