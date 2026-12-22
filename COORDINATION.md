@@ -409,3 +409,97 @@ It is additive — no world's entry scene was changed. Add a new world by append
 dictionary to the `WORLDS` table in `scripts/launcher/world_select.gd`; entries whose
 scene file is missing are skipped. To make the selector the F5 default, change one line
 in `project.godot`.
+
+---
+
+## 8. Shared flora module (added after the worlds)
+
+`scripts/flora/` is a **world-agnostic vegetation layer**. It is not tied to any one
+world, so every world in this repository can adopt it without touching another agent's
+files. It is currently wired into World B (Pillars); the others are unchanged.
+
+> **Two vegetation systems exist, on purpose.** World A has its own, inside
+> `scripts/world/vegetation.gd` + `scripts/world/prop_library.gd` (threaded near-field
+> patches, its own `grass.gdshader` / `flower.gdshader`). The shared module here is
+> `scripts/flora/` with `flora_foliage.gdshader` / `flora_flower.gdshader`. They do not
+> overlap and they do not import each other. Work on the one that belongs to the world
+> you are editing; do not merge them silently.
+
+| File | What it is |
+| --- | --- |
+| `scripts/flora/flora_meshes.gd` | `FloraMeshes` — procedural plant geometry. Trunks, forked branches, canopies, shrubs, ferns, leafy herbs, flowers, grass, reeds, lily pads. All static builders, all normals explicit, UV.y = normalised height for wind bending. |
+| `scripts/flora/flora_system.gd` | `FloraSystem` — species catalog, ecology-driven placement, frame-budgeted scatter, region-bucketed MultiMeshes, placement audit. |
+| `shaders/flora_foliage.gdshader` | Wind bend by height, translucency, per-instance tint, edge-on normal fix. |
+| `shaders/flora_flower.gdshader` | Petal colour from `INSTANCE_CUSTOM`, so one flower mesh becomes six species. |
+
+### Species
+
+Trees: spruce, pine, oak, birch. Shrubs: hazel bush, low bush. Ground: meadow grass,
+tall grass, fern, leafy herb, wildflower, reed. Water: lily pad.
+
+### Adopting it in another world (three lines)
+
+```gdscript
+var flora := FloraSystem.new()
+add_child(flora)
+flora.setup(terrain_source, atmosphere_source, water_source)   # then flora.populate(pos)
+```
+
+The terrain source only has to provide:
+
+```
+sea_level : float
+world_seed : int
+sample_column(x, z) -> Vector4(height, mountain, plateau, river_bank)
+get_height(x, z) -> float
+```
+
+The atmosphere source is optional (`get_wind_direction()`, `get_wind_strength()`).
+The water source is optional and only needs `get_ponds() -> Array[Dictionary]` with
+`{"center": Vector3, "radius": float}` per entry, for lily pads.
+
+Call `flora.populate(position)` from your world's per-frame update; it is a cheap
+distance test on most frames. Call `flora.set_quality(tier, animations, density)` from
+your settings system.
+
+### Rules for the flora module
+
+* **Do not** add a `class_name` that already exists — `FloraMeshes` and `FloraSystem`
+  are taken.
+* Plant meshes must write `UV.y` = normalised height, or the wind shader bends them
+  wrong (the base has to stay planted).
+* Flower meshes must use `COLOR.a` as the surface flag: `1.0` petal, `0.35` centre,
+  `0.0` stem/leaf. That is how the petal colour reaches the fragment stage.
+* `get_mesh_stats()` reports triangles per species. **Check it before raising a
+  density.** The current palette is 10-252 tris per plant.
+* `get_stats()["audit_underwater"]` and `["audit_on_cliff"]` must stay `0`. They are
+  recorded during placement and are the flora equivalent of the river invariant.
+
+### Ponds
+
+`hydrology_system.gd` now also places **ponds** — small still pools in flat low ground
+with their own carved bowl, a calm water material and lily pads. Exposed via
+`get_ponds()`. A pond digs its own basin rather than hunting for a perfect hollow,
+because noise terrain does not naturally produce enough of them.
+
+### Bug fixed repo-wide
+
+`RenderingServer.get_current_rendering_method()` cannot be called as a static on Godot
+4.3. It fails to parse, and inside an autoload it silently takes a whole game down.
+It was present in `scripts/baseworld/baseworld_settings.gd` and
+`scripts/baseworld/baseworld_settings_panel.gd` (both now read
+`ProjectSettings.get_setting("rendering/renderer/rendering_method")`) as well as in
+World B earlier. If you write new renderer detection, use the ProjectSettings form.
+
+### Verified state
+
+All six world scenes run headless with zero script, parse or shader errors. World B's
+diagnostic reports:
+
+```
+rivers 24   lakes 7   ponds 22   water below bed 0
+plants 20578   0 underwater, 0 on cliffs
+species: oak 498, birch 360, spruce 358, pine 212, hazel 763, low bush 628,
+         wildflower 6522, meadow grass 7136, reed 1203, herb 2064, fern 565,
+         tall grass 221, lily pad 48
+```

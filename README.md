@@ -392,3 +392,56 @@ python3 tools/build_repo_html.py            # regenerates docs/repository.html
 
 Run it after a meaningful change; the page embeds a snapshot, so it goes stale.
 It skips the 109 generated `.uid` sidecars and any binaries.
+
+---
+
+## Living vegetation (flora module)
+
+`scripts/flora/` adds a real plant layer, independent of any one world, so every world
+in this repository can use it. It is wired into the Pillars world.
+
+Thirteen species, all generated in code:
+
+| Layer | Species |
+| --- | --- |
+| Trees | spruce, pine, oak, birch — forked branch skeletons, tapered trunks, canopy blobs plus leaf cards on the silhouette |
+| Shrubs | hazel bush, low bush — woody stems fanning out of the ground |
+| Ground | meadow grass, tall grass, fern (pinnate fronds), leafy herb rosette |
+| Flowers | wildflowers in six colours — daisy white, poppy red, buttercup yellow, cornflower blue, lupine violet, campion pink |
+| Water | reeds along the banks, lily pads on the ponds |
+
+### Placement is ecological, not random
+
+* A low-frequency **forest noise** makes woodland arrive in stands with clearings
+  between them, instead of trees sprinkled like confetti.
+* A **meadow noise** decides where flowers bloom, so flowers fill open ground and thin
+  out under the canopy.
+* A **moisture noise** picks tall grass in damp hollows and reeds at the water line.
+* Altitude selects species: conifers climb toward the tree line, oaks stay low,
+  birches favour the damp middle ground.
+* Slope, the river-bank factor and the water level all veto placement, so nothing grows
+  on a cliff, in a channel or in a lake.
+* Shrubs cluster at the **forest edge**, where a real shrub layer lives.
+* Lily pads are placed on pond surfaces, not on the grid.
+
+### Ponds
+
+The hydrology pillar now digs small still pools — 22 of them in the default seed — each
+with its own carved bowl, a calm water material (barely any swell, no current, clearer
+water) and lily pads. Exposed through `get_ponds()` so the flora can decorate them.
+
+### Cost
+
+Placement is frame budgeted like the terrain: a 4 ms slice per frame, so a full
+population of ~20,000 plants takes about 440 frames and never drops a frame. Geometry is
+split into spatial regions so the frustum culls whole stands at once.
+
+Triangles per plant: spruce 52, pine 52, oak 204, birch 252, shrubs 140, fern 200,
+reed 104, herb 48, wildflower 30, grass 12-14, lily pad 10. A full default-seed
+population is roughly 1.0 M triangles, of which the frustum typically draws a third.
+
+The diagnostic reports the real placement audit, which must stay at zero:
+
+```
+plants 20578   0 underwater, 0 on cliffs
+```

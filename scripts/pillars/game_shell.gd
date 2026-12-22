@@ -42,6 +42,7 @@ const PRESET_CUSTOM := 4
 var terrain: TerrainSystem
 var hydrology: HydrologySystem
 var atmosphere: AtmosphereSystem
+var flora: FloraSystem
 var props: PropScatterer
 var player: PillarPlayer
 var world_seed: int = DEFAULT_SEED
@@ -110,9 +111,12 @@ func _process(delta: float) -> void:
 	if atmosphere != null:
 		atmosphere.follow(player.global_position)
 
-	# Props are stable per location, so this is a cheap distance test most frames.
+	# Props and flora are stable per location, so these are cheap distance tests
+	# on most frames; the actual work is spread over many frames by each system.
 	if props != null:
 		props.scatter(player.global_position)
+	if flora != null:
+		flora.populate(player.global_position)
 
 	_info_timer -= delta
 	if _info_timer <= 0.0:
@@ -174,33 +178,45 @@ func _build_world() -> void:
 	add_child(atmosphere)
 	atmosphere.setup(null, null, terrain)
 
-	# --- 4. Props ------------------------------------------------------------
+	# --- 4. Flora: trees, shrubs, herbs, flowers, grass, reeds, lily pads ----
+	#        This is the living layer. PropScatterer keeps only the rocks, so
+	#        vegetation is authored in one place instead of two.
+	flora = FloraSystem.new()
+	flora.name = "Flora"
+	add_child(flora)
+	flora.setup(terrain, atmosphere, hydrology)
+
+	# --- 5. Props (rocks only; vegetation belongs to the flora layer) -------
 	props = PropScatterer.new()
 	props.name = "Props"
+	props.tree_count = 0
+	props.grass_count = 0
 	add_child(props)
 	props.setup(terrain, atmosphere)
 
-	# --- 5. Player, placed on dry flat ground -------------------------------
+	# --- 6. Player, placed on dry flat ground -------------------------------
 	var spawn := terrain.find_spawn_point()
 	player = PillarPlayer.new()
 	player.name = "Player"
 	add_child(player)
 	player.teleport_to(spawn + Vector3.UP * 1.5)
 
-	# --- 6. Only now start streaming meshes: the camera exists, so the LOD
+	# --- 7. Only now start streaming meshes: the camera exists, so the LOD
 	#        rings centre on the player instead of the world origin.
 	terrain.begin_streaming()
 	props.scatter(spawn)
+	flora.populate(spawn)
 
 
 func _regenerate(new_seed: int) -> void:
 	world_seed = new_seed
-	for node in [player, props, atmosphere, hydrology, terrain]:
+	for node in [player, props, flora, atmosphere, hydrology, terrain]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
 	player = null
 	props = null
+	flora = null
 	atmosphere = null
 	hydrology = null
 	terrain = null
@@ -290,7 +306,12 @@ func _apply_graphics() -> void:
 	if hydrology != null:
 		hydrology.set_quality(tier, bool(settings["animations"]) and bool(settings["water_flow"]))
 
-	# --- props ---------------------------------------------------------------
+	# --- vegetation ----------------------------------------------------------
+	# One slider drives both the flora layer and the rock scatterer, so the
+	# player sees a single "vegetation density" control.
+	if flora != null:
+		flora.set_quality(tier, bool(settings["animations"]),
+				float(settings["grass_density"]))
 	if props != null:
 		props.set_quality(tier, bool(settings["animations"]),
 				float(settings["grass_density"]))
@@ -305,6 +326,8 @@ func _apply_animations() -> void:
 		hydrology.set_animations_enabled(anim and bool(settings["water_flow"]))
 	if props != null:
 		props.set_animations_enabled(anim and bool(settings["wind"]))
+	if flora != null:
+		flora.set_animations_enabled(anim and bool(settings["wind"]))
 	if player != null:
 		player.set_animations_enabled(anim and bool(settings["head_bob"]))
 		player.invert_y = bool(settings["invert_y"])
@@ -589,9 +612,9 @@ func _update_info() -> void:
 	if hydrology != null:
 		var hs := hydrology.get_stats()
 		parts.append("%d rivers" % int(hs["rivers"]))
-	if props != null:
-		var pc := props.get_instance_counts()
-		parts.append("%d props" % (int(pc["trees"]) + int(pc["rocks"]) + int(pc["grass"])))
+	if flora != null:
+		var fs: Dictionary = flora.get_stats()
+		parts.append("%d plants" % int(fs.get("total", 0)))
 	_info_label.text = "  |  ".join(parts)
 
 

@@ -154,7 +154,10 @@ static func _notify(kind: String) -> void:
 # ---------------------------------------------------------------- platform facts
 
 static func _detect_platform() -> void:
-	_renderer_method = RenderingServer.get_current_rendering_method()
+	# RenderingServer.get_current_rendering_method() cannot be called as a static
+	# on Godot 4.3: it fails to parse. ProjectSettings carries the same value.
+	_renderer_method = str(ProjectSettings.get_setting(
+			"rendering/renderer/rendering_method", "forward_plus"))
 
 
 ## True on the Mobile / Compatibility renderer, which cannot do volumetric fog,

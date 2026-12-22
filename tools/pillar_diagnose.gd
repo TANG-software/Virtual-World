@@ -70,6 +70,7 @@ func _ready() -> void:
 	print("hydrology                  %d ms" % ms)
 	print("rivers                     %d" % int(st["rivers"]))
 	print("lakes                      %d" % int(st["lakes"]))
+	print("ponds                      %d" % int(st.get("ponds", 0)))
 	print("carve discs                %d" % int(st["carves"]))
 
 	var total_len := 0.0
@@ -121,5 +122,36 @@ func _ready() -> void:
 			props.frame_budget_ms,
 			int(ceil(float(scatter_ms) / maxf(props.frame_budget_ms, 0.1)))])
 	print("%-26s %s" % ["props", str(props.get_instance_counts())])
+
+	# --- flora --------------------------------------------------------------
+	var t5 := Time.get_ticks_msec()
+	var flora := FloraSystem.new()
+	add_child(flora)
+	flora.setup(terrain, atm, hydro)
+	flora.populate(spawn)
+	flora.flush()
+	var flora_ms := Time.get_ticks_msec() - t5
+	print("%-26s %d ms" % ["flora (full)", flora_ms])
+	print("%-26s %.1f ms/frame -> %d frames" % ["  spread over frames at",
+			flora.frame_budget_ms,
+			int(ceil(float(flora_ms) / maxf(flora.frame_budget_ms, 0.1)))])
+	print("%-26s %s" % ["plants", str(flora.get_stats())])
+
+	# The placement audit is recorded by FloraSystem itself, because headless
+	# MultiMesh buffers do not hand back real instance transforms.
+	var fs2: Dictionary = flora.get_stats()
+	print("%-26s %d plants, %d underwater, %d on cliffs" % ["placement audit",
+			int(fs2.get("total", 0)),
+			int(fs2.get("audit_underwater", 0)),
+			int(fs2.get("audit_on_cliff", 0))])
+
+	var mesh_stats: Dictionary = flora.get_mesh_stats()
+	var total_tris := 0
+	for k in mesh_stats:
+		total_tris += int(mesh_stats[k])
+	if mesh_stats.is_empty():
+		print("%-26s n/a (headless has no mesh surfaces)" % ["tris per plant mesh"])
+	else:
+		print("%-26s %s" % ["tris per plant mesh", str(mesh_stats)])
 
 	print("=== DONE in %d ms ===" % (Time.get_ticks_msec() - t0))

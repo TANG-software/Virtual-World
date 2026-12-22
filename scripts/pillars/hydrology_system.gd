@@ -60,9 +60,18 @@ signal hydrology_ready
 ## Ocean plane edge length as a multiple of the world size.
 @export var ocean_extent: float = 3.2
 
+@export_group("Ponds")
+## Small still-water bodies: the little pools a real landscape is full of.
+@export var ponds_enabled: bool = true
+@export var pond_attempts: int = 400
+@export var max_ponds: int = 22
+@export var pond_min_radius: float = 6.0
+@export var pond_max_radius: float = 17.0
+
 @export_group("Materials")
 @export var water_material: ShaderMaterial
 @export var ocean_material: ShaderMaterial
+var pond_material: ShaderMaterial
 
 # -----------------------------------------------------------------------------
 class River:
@@ -78,6 +87,7 @@ class River:
 var _terrain: TerrainSystem
 var _rivers: Array = []            # Array[River]
 var _lakes: Array = []             # Array[Dictionary]
+var _ponds: Array = []             # Array[Dictionary] {center, radius}
 var _ocean: MeshInstance3D
 var _rng := RandomNumberGenerator.new()
 var _water_quality: int = 2
@@ -118,6 +128,10 @@ func generate(p_terrain: TerrainSystem) -> void:
 	# --- lakes (also carve their beds) --------------------------------------
 	_place_lakes()
 
+	# --- ponds: small still pools in the low ground -------------------------
+	if ponds_enabled:
+		_place_ponds()
+
 	# --- PHASE B: build the water surfaces on the carved bed ----------------
 	for trace in traces:
 		_build_river_mesh(trace)
@@ -135,6 +149,11 @@ func get_rivers() -> Array:
 
 func get_lakes() -> Array:
 	return _lakes
+
+
+## Ponds are exposed so the flora layer can put reeds and lily pads on them.
+func get_ponds() -> Array:
+	return _ponds
 
 
 ## Height of the water surface at a world position, or NAN when there is none.
@@ -190,6 +209,7 @@ func get_stats() -> Dictionary:
 	return {
 		"rivers": _rivers.size(),
 		"lakes": _lakes.size(),
+		"ponds": _ponds.size(),
 		"river_points": points,
 		"ocean": _ocean != null,
 		"carves": _terrain.get_carve_count() if _terrain != null else 0,
@@ -204,6 +224,8 @@ func _ensure_materials() -> void:
 		water_material = _make_material(0.0)
 	if ocean_material == null:
 		ocean_material = _make_material(1.0)
+	if pond_material == null:
+		pond_material = _make_material(0.0)
 	_apply_material_quality()
 
 
@@ -242,6 +264,18 @@ func _apply_material_quality() -> void:
 	_set_uniform_all("use_scene_depth", depth_fx)
 	_set_uniform_all("detail_amount", detail)
 	_set_uniform_all("anim", 1.0 if _animations else 0.0)
+
+	# Ponds are still water: barely any swell, no current, and you can see the
+	# bottom through them. Tuned separately from rivers and the ocean.
+	if pond_material != null:
+		pond_material.set_shader_parameter("wave_strength", 0.22 * waves)
+		pond_material.set_shader_parameter("flow_speed", 0.12)
+		pond_material.set_shader_parameter("clarity", 1.5)
+		pond_material.set_shader_parameter("foam_amount", 0.55)
+		pond_material.set_shader_parameter("foam_distance", 1.0)
+		pond_material.set_shader_parameter("roughness_min", 0.03)
+		pond_material.set_shader_parameter("shallow_color", Color(0.26, 0.42, 0.34))
+		pond_material.set_shader_parameter("deep_color", Color(0.07, 0.16, 0.14))
 
 
 func _set_uniform_all(param: String, value: Variant) -> void:
@@ -714,6 +748,143 @@ func _build_river_mesh(river: River) -> void:
 
 
 # -----------------------------------------------------------------------------
+# PONDS
+# -----------------------------------------------------------------------------
+## Small still pools. A real landscape is dotted with them, and they are what
+## makes a meadow feel alive: reeds on the margin, lily pads on the surface.
+func _place_ponds() -> void:
+	var half: float = _terrain.half_world
+	for attempt in range(pond_attempts):
+		if _ponds.size() >= max_ponds:
+			break
+		var x := _rng.randf_range(-half * 0.80, half * 0.80)
+		var z := _rng.randf_range(-half * 0.80, half * 0.80)
+		var h: float = _terrain.get_base_height(x, z)
+		if h < _terrain.sea_level + 1.0 or h > _terrain.sea_level + 95.0:
+			continue
+
+		# Ponds sit in flat, low ground. The carve below does the rest: real
+		# landscapes have far more hollows than noise alone produces, so a pond
+		# digs its own basin instead of hunting for a perfect one.
+		if _terrain.get_slope(x, z) > 0.16:
+			continue
+
+		var radius := _rng.randf_range(pond_min_radius, pond_max_radius)
+
+		# Soft preference for ground that already rises around the point.
+		var higher := 0
+		for i in range(8):
+			var ang := TAU * float(i) / 8.0
+			var px := x + cos(ang) * radius * 1.3
+			var pz := z + sin(ang) * radius * 1.3
+			if _terrain.get_base_height(px, pz) > h:
+				higher += 1
+		if higher < 4:
+			continue
+
+		if _pond_clashes(x, z, radius):
+			continue
+
+		# Surface sits just under the surrounding ground so the rim hides the edge.
+		var surface := h - 0.55
+		_ponds.append({"center": Vector3(x, surface, z), "radius": radius})
+		_carve_pond(x, z, radius, h)
+		_build_pond_mesh(x, z, radius, surface)
+
+
+func _pond_clashes(x: float, z: float, radius: float) -> bool:
+	for r in _rivers:
+		var river: River = r
+		for p in river.points:
+			if Vector2(p.x - x, p.z - z).length() < radius * 1.6:
+				return true
+	for l in _lakes:
+		var c: Vector3 = l["center"]
+		if Vector2(c.x - x, c.z - z).length() < radius + float(l["radius"]):
+			return true
+	for pd in _ponds:
+		var c2: Vector3 = pd["center"]
+		if Vector2(c2.x - x, c2.z - z).length() < radius + float(pd["radius"]) * 1.4:
+			return true
+	return false
+
+
+## Dig a shallow bowl. The rim is carved slightly below the water surface so the
+## shoreline reads as a gradual wet margin rather than a cut edge.
+func _carve_pond(x: float, z: float, radius: float, ground_h: float) -> void:
+	var step := radius * 0.30
+	var rings := int(radius / step) + 1
+	for j in range(-rings, rings + 1):
+		for i in range(-rings, rings + 1):
+			var px := x + float(i) * step
+			var pz := z + float(j) * step
+			var d := Vector2(px - x, pz - z).length()
+			if d > radius * 1.02:
+				continue
+			var t := 1.0 - clampf(d / (radius * 1.02), 0.0, 1.0)
+			# Shallow at the rim (so the ground rises above the water and hides the
+			# disc edge) deepening to a proper bowl in the middle.
+			var bowl := 0.35 + 2.0 * pow(t, 1.4)
+			var local := _terrain.get_base_height(px, pz)
+			var depth := local - (ground_h - bowl)
+			depth = maxf(depth, bowl - 0.35)
+			_terrain.push_carve(px, pz, step * 1.2, maxf(depth, 0.0))
+
+
+func _build_pond_mesh(x: float, z: float, radius: float, surface_h: float) -> void:
+	var rings := 6
+	var segs := 20
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+
+	verts.append(Vector3(x, surface_h, z))
+	normals.append(UP)
+	uvs.append(Vector2(x, z) * 0.05)
+
+	for r in range(1, rings + 1):
+		var rr := radius * 0.95 * float(r) / float(rings)
+		for s in range(segs):
+			var ang := TAU * float(s) / float(segs)
+			var px := x + cos(ang) * rr
+			var pz := z + sin(ang) * rr
+			verts.append(Vector3(px, surface_h, pz))
+			normals.append(UP)
+			uvs.append(Vector2(px, pz) * 0.05)
+
+	for s in range(segs):
+		indices.append(0)
+		indices.append(1 + s)
+		indices.append(1 + (s + 1) % segs)
+
+	for r in range(rings - 1):
+		var base_a := 1 + r * segs
+		var base_b := 1 + (r + 1) * segs
+		for s in range(segs):
+			var s2 := (s + 1) % segs
+			var a := base_a + s
+			var b := base_a + s2
+			var c := base_b + s
+			var d := base_b + s2
+			indices.append(a)
+			indices.append(c)
+			indices.append(b)
+			indices.append(b)
+			indices.append(c)
+			indices.append(d)
+
+	var mesh := _finish_mesh(verts, normals, uvs, indices)
+	var mi := MeshInstance3D.new()
+	mi.name = "Pond_%d" % _ponds.size()
+	mi.mesh = mesh
+	mi.material_override = pond_material if pond_material != null else water_material
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(mi)
+
+
+# -----------------------------------------------------------------------------
 # OCEAN
 # -----------------------------------------------------------------------------
 func _build_ocean() -> void:
@@ -778,4 +949,5 @@ func _clear_water() -> void:
 		child.queue_free()
 	_rivers.clear()
 	_lakes.clear()
+	_ponds.clear()
 	_ocean = null

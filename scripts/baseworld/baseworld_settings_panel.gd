@@ -223,7 +223,8 @@ func _sync() -> void:
 		_time_slider.set_value_no_signal(sky.time_of_day)
 	if _info != null:
 		_info.text = "Renderer: %s   ·   Quality: %s   ·   Seed: %d   ·   FPS: %d" % [
-			RenderingServer.get_current_rendering_method(),
+			str(ProjectSettings.get_setting("rendering/renderer/rendering_method",
+					"forward_plus")),
 			BaseWorldSettings.QUALITY_NAMES[BaseWorldSettings.quality],
 			_seed_value,
 			int(Engine.get_frames_per_second()),
