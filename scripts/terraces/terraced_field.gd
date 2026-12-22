@@ -186,6 +186,50 @@ func water_surface_at(x: float, z: float) -> float:
 	return best_s
 
 
+## Water bodies whose shoreline passes through (or near) a square of the world.
+## Rivers are represented by circles around their polyline samples, which is
+## exactly what the scatter layer needs to plant reeds and lily pads along a bank.
+func water_rims_near(ox: float, oz: float, size: float, max_items: int = 24) -> Array:
+	var out: Array = []
+	var x0 := ox - 25.0
+	var x1 := ox + size + 25.0
+	var z0 := oz - 25.0
+	var z1 := oz + size + 25.0
+
+	for lake in lakes:
+		var c: Vector2 = lake.center
+		var r: float = float(lake.radius) * 1.18
+		if c.x + r < x0 or c.x - r > x1 or c.y + r < z0 or c.y - r > z1:
+			continue
+		out.append({"center": c, "radius": r})
+
+	for pond in ponds:
+		var pc: Vector2 = pond.center
+		var pr: float = float(pond.radius) * 1.18
+		if pc.x + pr < x0 or pc.x - pr > x1 or pc.y + pr < z0 or pc.y - pr > z1:
+			continue
+		out.append({"center": pc, "radius": pr})
+
+	for river in rivers:
+		var n: int = river.size()
+		var stride := maxi(1, n / 160)
+		var i := 0
+		while i < n:
+			var node: Dictionary = river[i]
+			var p: Vector2 = node.pos
+			if p.x > x0 and p.x < x1 and p.y > z0 and p.y < z1:
+				out.append({"center": p, "radius": float(node.width) * 1.55})
+			i += stride
+
+	if out.size() > max_items:
+		var kept: Array = []
+		var step := float(out.size()) / float(max_items)
+		for k in range(max_items):
+			kept.append(out[int(float(k) * step)])
+		return kept
+	return out
+
+
 ## Slow-varying 0..1 mask used to break up rock/grass patches.
 func sample_patch(x: float, z: float) -> float:
 	return _n_patch.get_noise_2d(x, z) * 0.5 + 0.5

@@ -258,7 +258,7 @@ godot --headless --path . --script res://tools/terraced_diagnose.gd       # stat
 | --- | --- |
 | Terrain | `terraced_field.gd` — plains + ridged ranges + terraced plateaus, then a 640² carve field for rivers and lakes; `terraced_terrain.gd` — 250 m chunks, 4 LOD levels, per-frame build budget, exact trimesh colliders |
 | Water | `terraced_water.gd` — ribbons that follow the carved channels, irregular lake discs (same shoreline function as the carve) |
-| Vegetation | `terraced_scatter.gd` — grass, wildflowers (5-colour palette), herbs, shrubs, conifers, broadleaf trees and boulders per chunk, all generated in code and drawn with MultiMesh; wind in the shaders |
+| Vegetation | `terraced_scatter.gd` — grass, wildflowers (5-colour palette), herbs, shrubs, conifers, broadleaf trees, boulders, plus reeds and lily pads along the shorelines; all generated in code and drawn with MultiMesh; wind in the shaders |
 | Water bodies | rivers and lakes, plus 18 ponds found in natural hollows |
 | Sky / fog | `terraced_atmosphere.gd` — height fog + volumetric `FogVolume` with `height_falloff` + sky-matched tint, cloud deck, day cycle |
 | Player | `terraced_player.gd` — third/first person, keyboard, gamepad and touch |

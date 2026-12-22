@@ -105,11 +105,21 @@ Everything is generated in code — no models, no textures, no billboard sheets.
 | Conifers | tapered trunk + 6 jagged skirts, 312 tris | higher, colder ground |
 | Broadleaf | trunk + 3 branches + 5 canopy clusters, 342 tris | lowlands |
 | Boulders | jittered sphere, 126 tris | moss on upward faces |
+| Reeds | 5 tall blades + a brown seed head, 14 tris | planted along riverbanks, lake and pond shores |
+| Lily pads | notched flat disc, 78 tris | floating on open water only |
 
 Placement rules per chunk: slope and altitude limits per species, a shared
 patch-noise mask so plants grow in stands rather than uniformly, and a carve-field
 test that keeps everything out of rivers, lakes and ponds. Trees get a small
 random lean so nothing stands perfectly upright.
+
+Reeds and lily pads are placed differently: a random point almost never lands on
+the narrow band where a reed actually grows, so `TerracedField.water_rims_near()`
+reports the shorelines crossing the chunk (rivers as circles around their polyline
+samples, lakes and ponds by centre and radius) and the scatter layer walks those
+rims. Reeds root in the shallows or on the marshy bank just above the waterline;
+lily pads only float where the water is at least 30 cm deep, so they never sit on
+mud.
 
 Density comes from the quality preset (`grass_per_chunk`, `flowers_per_chunk`,
 `herbs_per_chunk`, `shrubs_per_chunk`, `trees_per_chunk`, `rocks_per_chunk`):
@@ -122,6 +132,8 @@ Density comes from the quality preset (`grass_per_chunk`, `flowers_per_chunk`,
 | Shrubs | 10 | 18 | 30 | 42 |
 | Trees | 20 | 40 | 64 | 84 |
 | Rocks | 24 | 36 | 52 | 70 |
+| Reeds | 60 | 110 | 180 | 240 |
+| Lily pads | 8 | 14 | 24 | 34 |
 
 A full chunk of vegetation is ~50 000 triangles at High. Vegetation is built in
 its own queue, one chunk per budget window, so a chunk never pays for its terrain

@@ -170,7 +170,7 @@ carved height and **below** the banks, otherwise water ends up buried or floatin
 
 **World C — vegetation densities** live in all four `TS.PRESETS` entries
 (`grass_per_chunk`, `flowers_per_chunk`, `herbs_per_chunk`, `shrubs_per_chunk`,
-`trees_per_chunk`, `rocks_per_chunk`). `terraced_scatter.gd` reads them with
+`trees_per_chunk`, `rocks_per_chunk`, `reeds_per_chunk`, `lilies_per_chunk`). `terraced_scatter.gd` reads them with
 `_preset.get(key, default)`, so a preset that forgets a key still runs. Scatter is
 built in its own queue in `terraced_terrain.gd` (`_build_scatter_some`), one chunk
 per budget window — keep it there, or chunk streaming will stutter.

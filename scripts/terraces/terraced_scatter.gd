@@ -25,6 +25,8 @@ const ROCK_MIN_SLOPE := 0.10
 var field: TerracedField
 
 var grass_mesh: ArrayMesh
+var reed_mesh: ArrayMesh
+var lily_mesh: ArrayMesh
 var flower_mesh: ArrayMesh
 var herb_mesh: ArrayMesh
 var shrub_mesh: ArrayMesh
@@ -33,6 +35,8 @@ var broadleaf_mesh: ArrayMesh
 var rock_mesh: ArrayMesh
 
 var grass_mat: ShaderMaterial
+var reed_mat: ShaderMaterial
+var lily_mat: ShaderMaterial
 var herb_mat: ShaderMaterial
 var flower_mat: ShaderMaterial
 var foliage_mat: ShaderMaterial
@@ -47,6 +51,8 @@ func setup(p_field: TerracedField) -> void:
 	_preset = TS.get_preset()
 
 	grass_mesh = _make_grass_mesh()
+	reed_mesh = _make_reed_mesh()
+	lily_mesh = _make_lily_mesh()
 	flower_mesh = _make_flower_mesh()
 	herb_mesh = _make_herb_mesh()
 	shrub_mesh = _make_shrub_mesh()
@@ -67,6 +73,10 @@ func _apply_settings() -> void:
 		grass_mat.set_shader_parameter("anim", anim)
 	if herb_mat != null:
 		herb_mat.set_shader_parameter("anim", anim)
+	if reed_mat != null:
+		reed_mat.set_shader_parameter("anim", anim)
+	if lily_mat != null:
+		lily_mat.set_shader_parameter("anim", anim)
 	if flower_mat != null:
 		flower_mat.set_shader_parameter("anim", anim)
 	if foliage_mat != null:
@@ -102,6 +112,7 @@ func build_chunk(coord: Vector2i, heights: PackedFloat32Array, grid_n: int,
 	# Ground cover first, then shrubs, then the canopy, then rocks: cheap items
 	# are submitted first so a frame budget cut still looks reasonable.
 	_spawn_ground_cover(ctx)
+	_spawn_wetland(ctx)
 	_spawn_shrubs(ctx)
 	_spawn_trees(ctx)
 	_spawn_rocks(ctx)
@@ -176,6 +187,82 @@ func _spawn_ground_cover(ctx: Dictionary) -> void:
 		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 3.0)
 	_emit(ctx, "Herbs", herb_mesh, herb_t, herb_c, herb_mat,
 		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 3.0)
+
+
+## Reeds in the shallows and lily pads on the open water. Both read the water
+## surface out of the carve field, and both are placed along the shorelines the
+## field reports for this chunk rather than by blind random sampling — a random
+## point almost never lands on the narrow band where reeds actually grow.
+func _spawn_wetland(ctx: Dictionary) -> void:
+	var reed_target: int = int(_preset.get("reeds_per_chunk", 120))
+	var lily_target: int = int(_preset.get("lilies_per_chunk", 20))
+	if reed_target <= 0 and lily_target <= 0:
+		return
+
+	var rims := field.water_rims_near(ctx.ox, ctx.oz, ctx.size)
+	if rims.is_empty():
+		return
+
+	var reed_t: Array[Transform3D] = []
+	var reed_c: Array[Color] = []
+	var lily_t: Array[Transform3D] = []
+	var lily_c: Array[Color] = []
+	var rng: RandomNumberGenerator = ctx.rng
+
+	var per_rim := maxi(6, int(ceil(float(reed_target) / float(rims.size()) * 1.6)))
+
+	for rim in rims:
+		var c: Vector2 = rim.center
+		var r: float = rim.radius
+		for k in range(per_rim):
+			if reed_t.size() >= reed_target:
+				break
+			# Walk the bank: a point on or just inside the rim.
+			var a := rng.randf() * TAU
+			var rr := r * (0.70 + rng.randf() * 0.46)
+			var x := c.x + cos(a) * rr
+			var z := c.y + sin(a) * rr
+			var surf := field.water_surface_at(x, z)
+			if surf < -1000.0:
+				continue
+			var sample := _sample_grid(ctx.heights, ctx.grid_n, ctx.step, ctx.ox, ctx.oz, x, z)
+			var h: float = sample.x
+			var depth := surf - h
+			# Rooted at the waterline, or just above it on the marshy bank.
+			if depth < -0.45 or depth > 0.75:
+				continue
+			var sr := 0.7 + rng.randf() * 0.7
+			var br := Basis(Vector3.UP, rng.randf() * TAU).scaled(
+				Vector3(sr, sr * (0.8 + rng.randf() * 0.6), sr))
+			reed_t.append(Transform3D(br, Vector3(x, h - 0.05, z)))
+			reed_c.append(Color(rng.randf(), rng.randf(), 0.0, 1.0))
+
+	for rim in rims:
+		var c2: Vector2 = rim.center
+		var r2: float = rim.radius
+		for k in range(maxi(4, int(ceil(float(lily_target) / float(rims.size()) * 1.5)))):
+			if lily_t.size() >= lily_target:
+				break
+			var a2 := rng.randf() * TAU
+			var rr2 := r2 * sqrt(rng.randf()) * 0.80
+			var x2 := c2.x + cos(a2) * rr2
+			var z2 := c2.y + sin(a2) * rr2
+			var surf2 := field.water_surface_at(x2, z2)
+			if surf2 < -1000.0:
+				continue
+			var sample2 := _sample_grid(ctx.heights, ctx.grid_n, ctx.step, ctx.ox, ctx.oz, x2, z2)
+			# Open water only: never so close to the shore that a pad sits on mud.
+			if surf2 - sample2.x < 0.30:
+				continue
+			var sl := 0.75 + rng.randf() * 0.6
+			var bl := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sl, 1.0, sl))
+			lily_t.append(Transform3D(bl, Vector3(x2, surf2 + 0.02, z2)))
+			lily_c.append(Color(rng.randf(), 0.0, 0.0, 1.0))
+
+	_emit(ctx, "Reeds", reed_mesh, reed_t, reed_c, reed_mat,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 3.0)
+	_emit(ctx, "Lilies", lily_mesh, lily_t, lily_c, lily_mat,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 2.0)
 
 
 func _spawn_shrubs(ctx: Dictionary) -> void:
@@ -385,6 +472,30 @@ func _build_materials() -> void:
 	herb_mat.set_shader_parameter("blade_height", 0.55)
 	herb_mat.set_shader_parameter("wind_strength", 0.22)
 	herb_mat.set_shader_parameter("dry_mix", 0.1)
+
+	# Reeds reuse the flower shader: green stems (alpha 0) and brown seed heads
+	# (alpha 1, taken from the palette).
+	reed_mat = ShaderMaterial.new()
+	reed_mat.shader = load("res://shaders/terraced_flower.gdshader")
+	reed_mat.set_shader_parameter("stem_color", Color(0.208, 0.396, 0.165))
+	reed_mat.set_shader_parameter("color_a", Color(0.400, 0.290, 0.145))
+	reed_mat.set_shader_parameter("color_b", Color(0.470, 0.330, 0.160))
+	reed_mat.set_shader_parameter("color_c", Color(0.330, 0.245, 0.130))
+	reed_mat.set_shader_parameter("color_d", Color(0.520, 0.380, 0.190))
+	reed_mat.set_shader_parameter("color_e", Color(0.360, 0.280, 0.150))
+	reed_mat.set_shader_parameter("wind_strength", 0.22)
+	reed_mat.set_shader_parameter("wind_speed", 1.1)
+	reed_mat.set_shader_parameter("backlight_amount", 0.35)
+
+	# Lily pads reuse the grass shader with a flat, dark green palette.
+	lily_mat = ShaderMaterial.new()
+	lily_mat.shader = load("res://shaders/terraced_grass.gdshader")
+	lily_mat.set_shader_parameter("base_color", Color(0.106, 0.263, 0.114))
+	lily_mat.set_shader_parameter("tip_color", Color(0.153, 0.353, 0.145))
+	lily_mat.set_shader_parameter("dry_color", Color(0.180, 0.320, 0.130))
+	lily_mat.set_shader_parameter("blade_height", 0.05)
+	lily_mat.set_shader_parameter("wind_strength", 0.05)
+	lily_mat.set_shader_parameter("dry_mix", 0.0)
 
 	flower_mat = ShaderMaterial.new()
 	flower_mat.shader = load("res://shaders/terraced_flower.gdshader")
@@ -674,6 +785,77 @@ func _make_broadleaf_mesh() -> ArrayMesh:
 		st2.append_from(blob, 0, t)
 	mesh = st2.commit(mesh)
 	return mesh
+
+
+func _make_reed_mesh() -> ArrayMesh:
+	# Five tall blades in the lower colour (alpha 0) and a brown seed head
+	# (alpha 1) on the tallest, so one material covers both.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blade := Color(1.0, 1.0, 1.0, 0.0)
+	var head := Color(1.0, 1.0, 1.0, 1.0)
+
+	for k in range(5):
+		var a := float(k) / 5.0 * TAU + 0.4
+		var dir := Vector3(cos(a), 0.0, sin(a))
+		var side := Vector3(-dir.z, 0.0, dir.x)
+		var height := 0.85 + 0.30 * sin(float(k) * 2.3)
+		var lean := dir * 0.12
+		var w := 0.016
+
+		st.set_color(blade)
+		st.add_vertex(-side * w)
+		st.add_vertex(side * w)
+		st.add_vertex(lean + Vector3(0.0, height, 0.0) + side * w * 0.5)
+		st.add_vertex(-side * w)
+		st.add_vertex(lean + Vector3(0.0, height, 0.0) + side * w * 0.5)
+		st.add_vertex(lean * 0.4 + Vector3(0.0, height * 0.55, 0.0) - side * w * 0.8)
+
+	# Seed head: two crossed quads at the tip of the tallest blade.
+	st.set_color(head)
+	var top := Vector3(0.0, 1.02, 0.0)
+	for q in range(2):
+		var rot := Basis(Vector3.UP, float(q) * PI * 0.5)
+		var s := rot * Vector3(0.030, 0.0, 0.0)
+		var h2 := Vector3(0.0, 0.16, 0.0)
+		st.add_vertex(top - s)
+		st.add_vertex(top + s)
+		st.add_vertex(top + s + h2)
+		st.add_vertex(top - s)
+		st.add_vertex(top + s + h2)
+		st.add_vertex(top - s + h2)
+
+	st.generate_normals()
+	return st.commit()
+
+
+func _make_lily_mesh() -> ArrayMesh:
+	# A flat pad with a notch cut out of one side, cupped very slightly.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segments := 13
+	var radius := 0.30
+	var centre := Vector3(0.0, 0.0, 0.0)
+	for s in range(segments):
+		var a0 := float(s) / float(segments) * TAU * 0.94 + 0.10
+		var a1 := float(s + 1) / float(segments) * TAU * 0.94 + 0.10
+		var p0 := Vector3(cos(a0) * radius, 0.012, sin(a0) * radius)
+		var p1 := Vector3(cos(a1) * radius, 0.012, sin(a1) * radius)
+		var m0 := Vector3(cos(a0) * radius * 0.55, 0.022, sin(a0) * radius * 0.55)
+		var m1 := Vector3(cos(a1) * radius * 0.55, 0.022, sin(a1) * radius * 0.55)
+		# inner ring
+		st.add_vertex(centre)
+		st.add_vertex(m0)
+		st.add_vertex(m1)
+		# outer ring
+		st.add_vertex(m0)
+		st.add_vertex(p0)
+		st.add_vertex(p1)
+		st.add_vertex(m0)
+		st.add_vertex(p1)
+		st.add_vertex(m1)
+	st.generate_normals()
+	return st.commit()
 
 
 func _make_rock_mesh() -> ArrayMesh:
