@@ -343,3 +343,17 @@ godot --path . scenes/world_select.tscn
 or set `run/main_scene="res://scenes/world_select.tscn"` in `project.godot` to make it
 the thing that opens on F5. Each world keeps its own settings and its own entry scene;
 none of them was overwritten to build another.
+
+### Offline HTML view of the whole repository
+
+`docs/repository.html` is a single self-contained page (no server, works from
+`file://`) that shows this repository: KPIs, the six worlds side by side, how the
+pieces fit, and **every text file embedded with a syntax-highlighted viewer** —
+searchable by file name *or* file contents.
+
+```bash
+python3 tools/build_repo_html.py            # regenerates docs/repository.html
+```
+
+Run it after a meaningful change; the page embeds a snapshot, so it goes stale.
+It skips the 109 generated `.uid` sidecars and any binaries.
