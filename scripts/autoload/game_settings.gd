@@ -139,7 +139,8 @@ func is_touch_device() -> bool:
 
 
 func is_forward_plus() -> bool:
-	return RenderingServer.get_current_rendering_method() == "forward_plus"
+	return str(ProjectSettings.get_setting(
+			"rendering/renderer/rendering_method", "forward_plus")) == "forward_plus"
 
 
 func quality_name() -> String:

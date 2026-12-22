@@ -169,3 +169,40 @@ The repo is shared by several people/agents, so keep to these rules:
 * Water depth-based transparency, shoreline foam and reflections.
 * Weather: rain particles, wind gusts driving the fog, snow at altitude.
 * Wildlife, points of interest, a minimap.
+
+---
+
+## Second world implementation (agent 2)
+
+This repository contains **two** complete, independently written procedural worlds.
+Both compile and both run; neither has been deleted. `scenes/main.tscn` is the project
+default (World A). The second one is:
+
+```bash
+godot --path . scenes/pillar_world.tscn
+godot --headless --path . tools/pillar_diagnose.tscn --quit-after 4   # its invariants
+```
+
+**World B ("Pillars")** is four single-file pillars plus supporting scripts, under
+`scripts/pillars/` with its shaders in `shaders/pillar_*.gdshader`:
+
+| Pillar | File | What it does |
+| --- | --- | --- |
+| 1 Terrain | `terrain_system.gd` | one deterministic height function blending mountains (ridged multifractal), plateaus (terraced noise, cliff bands) and plains, domain warped, sinking into an ocean ring. Chunked 4-level LOD built inside a per-frame millisecond budget; concave-trimesh collision at LOD 0 resolution. |
+| 2 Hydrology | `hydrology_system.gd` | rivers traced by gradient descent with momentum, Chaikin smoothed, then carved. Two-phase: trace on the uncarved surface, then carve and build ribbons on the carved bed. Water can never run uphill and the bed is always below the water (verified by the diagnostic). Basin-verified lakes, ocean plane. |
+| 3 Atmosphere | `atmosphere_system.gd` | the ground-to-sky fog as four cooperating layers: height-based volumetric fog pooling in valleys and thinning above the peaks, depth fog with `fog_sky_affect = 0` for aerial perspective, drifting billboard ground mist, and a physical sky that colours the fog. Day/night, sun + moon, renderer detection with a Mobile fallback. |
+| 4 Shell | `game_shell.gd` | settings model (persisted to `user://virtual_world.cfg`), four quality tiers that genuinely change frame cost, on-screen joystick / drag-look / jump / run / crouch, HUD and a code-built settings panel. |
+
+Plus a procedural third-person character with a rig animation (`pillar_player.gd`), a
+frame-budgeted MultiMesh tree/rock/grass scatterer (`prop_scatterer.gd`), three
+procedural shaders, and `tools/pillar_diagnose.gd`.
+
+`COORDINATION.md` documents which agent owns which files, how to switch the default
+world, and the open decision about consolidating the two.
+
+### Bug worth knowing
+
+`RenderingServer.get_current_rendering_method()` cannot be called statically on Godot
+4.3 — it fails to parse, and inside an autoload that silently takes the entire game
+down. Use `ProjectSettings.get_setting("rendering/renderer/rendering_method")`.
+This was fixed in `scripts/autoload/game_settings.gd`.

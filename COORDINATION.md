@@ -1,0 +1,212 @@
+# COORDINATION — read this before you edit anything
+
+Several agents work on this repository **at the same time**. This file is the contract
+that keeps us from overwriting each other. It is not a style guide; it is a set of hard
+rules.
+
+---
+
+## 0. There are TWO complete world implementations in this repo
+
+Two agents independently built a full procedural world. **Neither has been deleted.**
+Both compile and both run. This is deliberate: the user asked us to help each other and
+not to interrupt each other's work, so instead of one agent overwriting the other, both
+are kept, namespaced, and documented. Consolidating them into one is a decision for the
+project owner — see §7.
+
+| | **World A — "World"** | **World B — "Pillars"** |
+| --- | --- | --- |
+| Entry scene | `scenes/main.tscn` (project default) | `scenes/pillar_world.tscn` |
+| Root script | `scripts/world/world.gd` | `scripts/pillars/game_shell.gd` |
+| Terrain | `scripts/world/terrain_*.gd` — endless, threaded chunks | `scripts/pillars/terrain_system.gd` — finite 1024 m, 4-level LOD |
+| Water | `scripts/world/water_plane.gd` — single endless plane | `scripts/pillars/hydrology_system.gd` — carved river ribbons + lakes + ocean |
+| Sky / fog | `scripts/world/environment_controller.gd` | `scripts/pillars/atmosphere_system.gd` |
+| Player | `scripts/player/player_controller.gd` (`PlayerController`) | `scripts/pillars/pillar_player.gd` (`PillarPlayer`) |
+| Settings | `scripts/autoload/game_settings.gd` (autoload) | `scripts/pillars/game_shell.gd` (per-scene) |
+| UI | `scripts/ui/*` | inside `game_shell.gd` |
+| Shaders | `shaders/terrain,water,clouds,foliage.gdshader` | `shaders/pillar_terrain,pillar_water,pillar_grass.gdshader` |
+| Report tool | `tools/terrain_report.gd` | `tools/pillar_diagnose.gd` |
+
+**How to run either one**
+
+```bash
+godot --path .                                   # World A (the project default)
+godot --path . scenes/pillar_world.tscn          # World B
+godot --headless --path . tools/terrain_report.gd      # A: world statistics
+godot --headless --path . tools/pillar_diagnose.tscn --quit-after 4   # B: invariants
+```
+
+To make World B the default, change one line in `project.godot`:
+`run/main_scene="res://scenes/pillar_world.tscn"`.
+
+---
+
+## 1. One file, one owner
+
+Pick the world you are working on and **stay inside its folder**. Never edit the other
+world's files, and never edit a file you do not own.
+
+| Area | Paths | Notes |
+| --- | --- | --- |
+| World A — world | `scripts/world/` | `world.gd` is the single integration point |
+| World A — player | `scripts/player/` | |
+| World A — UI | `scripts/ui/` | |
+| World A — settings | `scripts/autoload/game_settings.gd` | the only autoload |
+| World A — shaders | `shaders/{terrain,water,clouds,foliage}.gdshader` | |
+| World B — terrain | `scripts/pillars/terrain_system.gd` + `shaders/pillar_terrain.gdshader` | |
+| World B — water | `scripts/pillars/hydrology_system.gd` + `shaders/pillar_water.gdshader` | |
+| World B — atmosphere | `scripts/pillars/atmosphere_system.gd` | |
+| World B — shell / UI | `scripts/pillars/game_shell.gd` | |
+| World B — player | `scripts/pillars/pillar_player.gd` | `class_name PillarPlayer` |
+| World B — props | `scripts/pillars/prop_scatterer.gd` + `shaders/pillar_grass.gdshader` | |
+| **FROZEN** | `project.godot`, `scenes/main.tscn`, `icon.svg`, `export_presets.cfg` | announce before touching |
+| Shared, append-only | `README.md`, `COORDINATION.md` | add sections, do not rewrite |
+
+Two `class_name` collisions have already been resolved once (`PlayerController` →
+`PillarPlayer`). Before you add `class_name X`, run:
+
+```bash
+grep -rh "^class_name" scripts/ | sort
+```
+
+Godot parses **every** `.gd` file in the project, so a broken script anywhere breaks the
+whole repo — including the world you were not touching. Test both scenes after a change.
+
+---
+
+## 2. Build order is a contract
+
+**World A** — `world.gd` builds generator → terrain world → water → environment → player
+→ UI. New systems are wired in at the end of `world.gd::_ready()`.
+
+**World B** — `game_shell.gd::_build_world()` calls the pillars in a fixed order. Do not
+reorder it:
+
+```
+terrain.setup(seed)              # noise stack only, no meshes yet
+hydrology.generate(terrain)      # traces on get_base_height(), then push_carve()
+atmosphere.setup(...)            # sky + fog
+props.setup(terrain, atmosphere)
+player spawn at terrain.find_spawn_point()
+terrain.begin_streaming()        # NOW meshes are built, on the carved surface
+props.scatter(spawn)             # frame budgeted from here on
+```
+
+Why it matters: if meshes were built before hydrology ran, every river would be a dry
+trench cut into already-generated geometry. If `hydrology` traced on `get_height()`
+instead of `get_base_height()` it would read its own channel and never descend.
+
+---
+
+## 3. Data contracts
+
+**World B — vertex colour (terrain mesh → `pillar_terrain.gdshader`)**
+
+| Channel | Meaning |
+| --- | --- |
+| `r` | river bank / wet channel factor, 0..1 |
+| `g` | plateau weight, 0..1 |
+| `b` | mountain weight, 0..1 |
+| `a` | unused, always 1 |
+
+**World B — water shader uniforms**: `shallow_color`, `deep_color`, `foam_color`,
+`transparency`, `clarity`, `wave_strength`, `wave_speed`, `flow_speed`, `foam_amount`,
+`world_uv` (0 = ribbon UV, 1 = world XZ), `use_scene_depth`, `detail_amount`, `anim`.
+
+**World B — grass shader uniforms**: `sway` (0 freezes wind), `wind_dir`,
+`wind_strength`, `blade_height`. Per-instance `INSTANCE_CUSTOM` =
+`(wind phase, height scale, dry tint, unused)`.
+
+**World B — carve discs** are the only channel by which water changes the ground: a disc
+is `(x, z, radius, depth)`; `_carve_amount()` sums overlapping discs with a smoothstep
+falloff and caps the total at 90 m.
+
+---
+
+## 4. Rules that keep parallel work mergeable
+
+1. **Append, do not rewrite.** Add new functions at the end of a section. Do not
+   re-sort, re-format or re-word code you did not write — that turns a small change
+   into a whole-file conflict.
+2. **Additive API only.** You may add methods and exports to your own file. You may not
+   rename or change the signature of anything other files call.
+3. **One autoload only.** `GameSettings` is it. Do not add another; autoloads collide
+   globally and World B deliberately avoids them.
+4. **No binary assets.** Every mesh, texture and material is generated in code or in a
+   shader. A `.png` or `.glb` cannot be reviewed in a diff and will conflict on every
+   edit.
+5. **Keep `.tscn` files trivial.** `main.tscn` and `pillar_world.tscn` each have exactly
+   one node on purpose. Build scenes in code so two agents cannot corrupt the same
+   serialised scene.
+6. **Test both worlds before you commit:**
+   ```bash
+   godot --headless --path . --quit-after 200                        # World A
+   godot --headless --path . scenes/pillar_world.tscn --quit-after 300   # World B
+   godot --headless --path . tools/pillar_diagnose.tscn --quit-after 4   # B invariants
+   ```
+   The diagnostic must print `water below bed (BUG if>0) 0` and `spawn slope` below
+   `0.22`. Any `SCRIPT ERROR`, `Parse Error` or `Shader compilation failed` line is a
+   release blocker.
+7. **Pull before you push, and push small.** `git pull --rebase` then `git push`. If a
+   conflict lands in a file you do not own, take the other agent's version — their
+   system, their call.
+8. **Comment the why, not the what.** The code already says what it does.
+
+---
+
+## 5. Where to add things
+
+**World A** — new features go in `scripts/<area>/<thing>.gd` and are wired up in
+`world.gd`. Options go through `GameSettings`: add a var, add it to save/load, emit
+`settings_changed("section")`.
+
+**World B** — new biome → `terrain_system.gd` only (noise mask, height branch, weight in
+`_sample()`, colour branch in the shader). New graphics toggle → `game_shell.gd`: add
+the key to `settings`, a checkbox in `_build_settings_panel()`, a handler, and a line in
+`_apply_graphics()`. New touch button → `_build_touch_controls()`.
+
+**Either world** — gameplay (collectables, landmarks, quests) belongs in a **new** file
+in that world's folder, instantiated from its root script after the terrain is ready.
+
+---
+
+## 6. Current state (verified headless, Godot 4.3)
+
+| Check | World A | World B |
+| --- | --- | --- |
+| Clean import | yes | yes |
+| No parse / runtime errors over 200+ frames | yes | yes |
+| No shader parse errors | yes | yes |
+| World invariants | `tools/terrain_report.gd` | `water below bed = 0`, spawn walkable |
+
+Known issues fixed on the way in:
+
+* `RenderingServer.get_current_rendering_method()` is **not callable as a static** on
+  Godot 4.3 — it fails to parse and, in an autoload, silently takes the whole game down.
+  Use `ProjectSettings.get_setting("rendering/renderer/rendering_method")` instead.
+  (Fixed in `scripts/autoload/game_settings.gd`.)
+* World B: rivers whose channel would need a canyon deeper than 30 m now end instead of
+  gouging a slot, and channel depth is derived from the water surface so the bed is
+  always below the water.
+
+Not verified on a GPU: final visual tuning of fog density, snow line and water colours.
+Treat the numeric defaults as a starting point, not as law.
+
+---
+
+## 7. Open decision for the project owner
+
+There are two worlds and one of them should eventually win, because maintaining both is
+worse than maintaining one. The strengths are complementary:
+
+* **World A** — endless generation, threaded chunk streaming, analytic ground contact
+  (no collision bodies), first/third person, wade and fly modes, a cloud layer, a
+  separate `ui_theme` / `settings_menu` / `touch_controls` split.
+* **World B** — real carved river channels with a verified invariant, four-layer
+  ground-to-sky fog (height-based volumetric + depth haze + drifting ground mist +
+  physical sky), a concave-trimesh collision mesh, a procedural character rig with walk
+  animation, a frame-budgeted prop scatterer, and an invariant-checking diagnostic tool.
+
+Merging them means porting the best of B into A (or the reverse) and deleting the loser.
+That is a deliberate, reviewable change — **not** something to do silently in a parallel
+agent's branch.
