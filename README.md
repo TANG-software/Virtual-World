@@ -228,6 +228,7 @@ godot --headless --path . --script res://tools/terraced_diagnose.gd       # stat
 | Player | `terraced_player.gd` — third/first person, keyboard, gamepad and touch |
 | Settings | `terraced_settings.gd` — static class `TS` (no autoload), four presets, `user://terraced_world.cfg`, listener list instead of a signal |
 | UI | `scripts/terraces/ui/` — touch stick, settings panel, title screen, HUD |
+| Ambience | `terraced_ambience.gd` — procedural wind and water sound synthesised at runtime, no audio files |
 | Shaders | `terraced_terrain`, `terraced_water`, `terraced_grass`, `terraced_foliage`, `terraced_rock`, `terraced_clouds` |
 | Docs | `docs/terraced_world.md` |
 

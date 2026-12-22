@@ -19,11 +19,18 @@ const GROUND_FRICTION := 14.0
 const COYOTE_TIME := 0.14
 const JUMP_BUFFER_TIME := 0.16
 const MOUSE_SENS_MULT := 1.0
+const SWIM_SPEED := 2.9
+const BUOYANCY := 6.0
 
 const THIRD_PERSON_DISTANCE := 4.4
 const FIRST_PERSON_HEIGHT := 1.62
 
 var input_enabled := false
+
+## Set by terraced_world.gd: lets the player swim in lakes and deep channels.
+var field: TerracedField = null
+var in_water := false
+var water_surface := 0.0
 
 ## Written by TerracedTouch every frame.
 var touch_move := Vector2.ZERO
@@ -190,6 +197,8 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
+	_update_water()
+
 	# --- movement intent ----------------------------------------------------
 	var input_vec := Vector2.ZERO
 	if TS.touch_controls_enabled and touch_move != Vector2.ZERO:
@@ -199,6 +208,8 @@ func _physics_process(delta: float) -> void:
 
 	var sprinting := Input.is_action_pressed("terraced_sprint") or touch_sprint
 	var target_speed := SPRINT_SPEED if sprinting else WALK_SPEED
+	if in_water:
+		target_speed = minf(target_speed, SWIM_SPEED)
 
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
@@ -216,7 +227,21 @@ func _physics_process(delta: float) -> void:
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 
-	# --- gravity / jump -----------------------------------------------------
+	# --- water / gravity / jump ---------------------------------------------
+	if in_water:
+		# Buoyancy: rise towards the surface, never rocket out of it.
+		var depth := water_surface - (global_position.y + 0.95)
+		var rise := clampf(depth * 3.2, -1.2, 2.6)
+		velocity.y = move_toward(velocity.y, rise, BUOYANCY * delta)
+		_coyote = 0.0
+		_jump_buffer = 0.0
+		var was_wet := _was_on_floor
+		move_and_slide()
+		_was_on_floor = is_on_floor()
+		if is_on_floor() and not was_wet:
+			landed.emit()
+		return
+
 	if is_on_floor():
 		_coyote = COYOTE_TIME
 	else:
@@ -243,6 +268,20 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < -150.0:
 		global_position = _spawn_point + Vector3(0.0, 2.0, 0.0)
 		velocity = Vector3.ZERO
+
+
+## True when the capsule centre is below the water surface of a river or lake.
+## The carve field stores the bed height (already 0.55 m under the bed), so the
+## surface sits 1.10 m above it.
+func _update_water() -> void:
+	in_water = false
+	if field == null:
+		return
+	var surf := field.water_surface_at(global_position.x, global_position.z)
+	if surf < -1000.0:
+		return
+	water_surface = surf
+	in_water = (global_position.y + 0.95) < water_surface
 
 
 func current_speed() -> float:

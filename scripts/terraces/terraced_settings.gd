@@ -115,6 +115,7 @@ static var invert_look_y: bool = false
 static var fog_amount: float = 1.0
 static var day_cycle_speed: float = 1.0
 static var master_volume: float = 0.9
+static var ambience_enabled: bool = true
 static var third_person: bool = true
 
 static var _listeners: Array[Callable] = []
@@ -174,6 +175,10 @@ static func set_day_cycle_speed(value: float) -> void:
 	day_cycle_speed = clampf(value, 0.0, 20.0)
 	_notify()
 
+static func set_ambience(enabled: bool) -> void:
+	ambience_enabled = enabled
+	_notify()
+
 static func set_master_volume(value: float) -> void:
 	master_volume = clampf(value, 0.0, 1.0)
 	_apply_audio()
@@ -227,6 +232,7 @@ static func save_settings() -> void:
 	cfg.set_value("feel", "third_person", third_person)
 	cfg.set_value("world", "day_cycle_speed", day_cycle_speed)
 	cfg.set_value("audio", "master_volume", master_volume)
+	cfg.set_value("audio", "ambience", ambience_enabled)
 	cfg.save(CONFIG_PATH)
 
 static func load_settings() -> void:
@@ -245,6 +251,7 @@ static func load_settings() -> void:
 	third_person = bool(cfg.get_value("feel", "third_person", third_person))
 	day_cycle_speed = float(cfg.get_value("world", "day_cycle_speed", day_cycle_speed))
 	master_volume = float(cfg.get_value("audio", "master_volume", master_volume))
+	ambience_enabled = bool(cfg.get_value("audio", "ambience", ambience_enabled))
 	quality = clampi(quality, 0, PRESETS.size() - 1)
 	_loading = false
 
@@ -258,6 +265,7 @@ static func reset_to_defaults() -> void:
 	fog_amount = 1.0
 	day_cycle_speed = 1.0
 	master_volume = 0.9
+	ambience_enabled = true
 	third_person = true
 	_notify()
 

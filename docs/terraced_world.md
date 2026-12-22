@@ -30,7 +30,8 @@ scripts/terraces/
   terraced_water.gd                 river ribbons, lake discs
   terraced_scatter.gd               per-chunk grass, trees, boulders (MultiMesh)
   terraced_atmosphere.gd            sky, sun, moon, three-layer fog, clouds, day cycle
-  terraced_player.gd                movement + spring-arm camera
+  terraced_player.gd                movement, swimming, spring-arm camera
+  terraced_ambience.gd              procedural wind + water audio (no files)
   ui/terraced_touch.gd              on-screen stick, look drag, jump/sprint/menu
   ui/terraced_settings_menu.gd      the settings panel
   ui/terraced_menu.gd               title screen + generation progress
@@ -52,6 +53,7 @@ notified through `TS.add_listener(callable)` instead of a signal.
 | Animations | one switch for wind, water, cloud drift and the day cycle |
 | Touch controls | show/hide the whole on-screen control layer |
 | Camera | third / first person |
+| Ambient sound | wind and water ambience on/off |
 | Look sensitivity, invert Y, day cycle speed, master volume, FPS overlay | |
 
 Phones default to **Medium** on first run. On the Mobile renderer volumetric fog,
@@ -89,6 +91,20 @@ and a fog tint driven by the sky horizon colour every frame, so fog and sky meet
 with no seam. The day cycle drives sun angle, sky palette, fog tint, cloud tint
 and moonlight, and freezes when animations are off.
 
+## Ambience and water
+
+`terraced_ambience.gd` synthesises the soundscape: one `AudioStreamGenerator`
+filled every frame with two filtered noise sources. Wind is heavily low-passed
+noise that grows with altitude (thin air on the peaks, still air in the valleys);
+water is high-passed noise that fades in within ~220 m of a river or lake. No
+audio files ship with the project.
+
+`terraced_player.gd` swims: `TerracedField.water_surface_at(x, z)` returns the
+waterline of the nearest river or lake (rivers and lakes sit at different heights
+above their carved bed, so the surface is stored per carve cell). Below the
+surface the player floats with buoyancy and moves at swim speed; shallow river
+channels are simply wadeable.
+
 ## Controls
 
 | Action | Keyboard / mouse | Gamepad | Touch |
@@ -112,7 +128,6 @@ worlds' InputMap.
   show a hairline crack.
 * Rivers are carved, not simulated: no flow accumulation and no erosion over time.
 * The world is one 3.2 km square — no infinite wrap yet.
-* No audio yet, only a master volume bus and its setting.
 * The player is a capsule with no animation rig.
 
 ## Verifying a change

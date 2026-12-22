@@ -50,6 +50,9 @@ var _n_patch: FastNoiseLite
 
 var _carve_h: PackedFloat32Array = PackedFloat32Array()
 var _carve_w: PackedFloat32Array = PackedFloat32Array()
+## Water surface height per carve cell, so gameplay can ask where the surface is
+## (rivers and lakes sit at different heights above their carved bed).
+var _carve_s: PackedFloat32Array = PackedFloat32Array()
 var _carve_ready := false
 
 
@@ -114,6 +117,62 @@ func carve_sample(x: float, z: float) -> Vector2:
 	if not _carve_ready:
 		return Vector2(0.0, 0.0)
 	return _sample_carve(x, z)
+
+
+## 0..1 proximity to open water (rivers and lakes), used by the ambience mix.
+## Coarse on purpose: it walks the river polylines in strides.
+func water_proximity(x: float, z: float) -> float:
+	var best := 1.0e9
+	for river in rivers:
+		var n: int = river.size()
+		var stride := maxi(1, n / 64)
+		var i := 0
+		while i < n:
+			var node: Dictionary = river[i]
+			var p: Vector2 = node.pos
+			var d := Vector2(x - p.x, z - p.y).length() - float(node.width)
+			if d < best:
+				best = d
+			i += stride
+	for lake in lakes:
+		var c: Vector2 = lake.center
+		var d2 := Vector2(x - c.x, z - c.y).length() - float(lake.radius)
+		if d2 < best:
+			best = d2
+	if best > 220.0:
+		return 0.0
+	return clampf(1.0 - best / 220.0, 0.0, 1.0)
+
+
+## Water surface height at a world position, or -10000.0 when there is no water
+## there. Used for swimming, ambience and anything that needs the waterline.
+func water_surface_at(x: float, z: float) -> float:
+	if not _carve_ready:
+		return -10000.0
+	var fx := (x + HALF_SIZE) / CARVE_CELL - 0.5
+	var fz := (z + HALF_SIZE) / CARVE_CELL - 0.5
+	var i0 := int(floor(fx))
+	var j0 := int(floor(fz))
+	var tx := fx - float(i0)
+	var tz := fz - float(j0)
+	var best_w := 0.0
+	var best_s := -10000.0
+	for dj in range(2):
+		for di in range(2):
+			var i := clampi(i0 + di, 0, CARVE_RES - 1)
+			var j := clampi(j0 + dj, 0, CARVE_RES - 1)
+			var idx := j * CARVE_RES + i
+			var w := _carve_w[idx]
+			if w <= 0.0 or _carve_s[idx] < -1000.0:
+				continue
+			var bil := (tx if di == 1 else 1.0 - tx) * (tz if dj == 1 else 1.0 - tz)
+			var ww := w * bil
+			if ww > best_w:
+				best_w = ww
+				best_s = _carve_s[idx]
+	if best_w <= 0.0001:
+		return -10000.0
+	return best_s
 
 
 ## Slow-varying 0..1 mask used to break up rock/grass patches.
@@ -423,8 +482,10 @@ func _splat_carve_field() -> void:
 	var n := CARVE_RES
 	_carve_h.resize(n * n)
 	_carve_w.resize(n * n)
+	_carve_s.resize(n * n)
 	_carve_h.fill(1.0e9)
 	_carve_w.fill(0.0)
+	_carve_s.fill(-10000.0)
 
 	for river in rivers:
 		for node in river:
@@ -468,6 +529,7 @@ func _splat_river_node(node: Dictionary) -> void:
 				_carve_h[idx] = bed
 			if weight > _carve_w[idx]:
 				_carve_w[idx] = weight
+				_carve_s[idx] = float(node.bed) + 0.55
 
 
 func _splat_lake(lake: Dictionary) -> void:
@@ -505,6 +567,8 @@ func _splat_lake(lake: Dictionary) -> void:
 				_carve_h[idx] = bowl
 			if weight > _carve_w[idx]:
 				_carve_w[idx] = weight
+				# Matches the lake mesh height in terraced_water.gd.
+				_carve_s[idx] = level + 0.275
 
 
 ## Bilinear fetch of the carve field. Returns (carved_height, weight).

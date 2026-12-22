@@ -21,6 +21,7 @@ var _sens_slider: HSlider
 var _sens_value: Label
 var _day_slider: HSlider
 var _day_value: Label
+var _ambience_check: CheckButton
 var _vol_slider: HSlider
 var _vol_value: Label
 var _note: Label
@@ -165,6 +166,12 @@ func _build() -> void:
 
 	_add_separator(vb, "AUDIO")
 
+	_ambience_check = _make_check("Wind and water ambience")
+	_ambience_check.toggled.connect(func(on: bool) -> void:
+		if not _building:
+			TS.set_ambience(on))
+	_add_row(vb, "Ambience", _ambience_check)
+
 	_vol_slider = _make_slider(0.0, 1.0, 0.01, TS.master_volume)
 	_vol_value = _add_row(vb, "Master volume", _vol_slider, true)
 	_vol_slider.value_changed.connect(func(v: float) -> void:
@@ -274,6 +281,7 @@ func _sync_ui() -> void:
 	_sens_value.text = "%.2f" % TS.mouse_sensitivity
 	_day_slider.value = TS.day_cycle_speed
 	_day_value.text = "%.1fx" % TS.day_cycle_speed
+	_ambience_check.button_pressed = TS.ambience_enabled
 	_vol_slider.value = TS.master_volume
 	_vol_value.text = "%d%%" % int(round(TS.master_volume * 100.0))
 	_building = was

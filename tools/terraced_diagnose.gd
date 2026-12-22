@@ -67,6 +67,21 @@ func _initialize() -> void:
 		print("cross-section below water level: ", covered, "/21  (channel width ",
 			snappedf(float(mid.width), 0.1), " m)")
 
+	# Water surface must sit above the bed and below the banks.
+	for lake in field.lakes.slice(0, 3):
+		var c: Vector2 = lake.center
+		var surf := field.water_surface_at(c.x, c.y)
+		var bed := field.get_height(c.x, c.y)
+		print("lake: surface-bed = ", snappedf(surf - bed, 0.01),
+			"  (must be > 0; the lake depth is ", snappedf(float(field.lake_depth), 0.1), " m)")
+	if field.rivers.size() > 0:
+		var r0 = field.rivers[0]
+		var mid = r0[int(r0.size() * 0.6)]
+		var p: Vector2 = mid.pos
+		var s_r := field.water_surface_at(p.x, p.y)
+		var bed_r := field.get_height(p.x, p.y)
+		print("river: surface-bed = ", snappedf(s_r - bed_r, 0.01), "  (must be > 0, nominal 1.1)")
+
 	_write_preview(field)
 	quit()
 

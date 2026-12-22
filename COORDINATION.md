@@ -151,6 +151,27 @@ instead of `get_base_height()` it would read its own channel and never descend.
 is `(x, z, radius, depth)`; `_carve_amount()` sums overlapping discs with a smoothstep
 falloff and caps the total at 90 m.
 
+**World C — carve field**: `TerracedField` rasterises rivers and lakes into three
+`PackedFloat32Array`s of 640 × 640 (5 m cells): `_carve_h` (carved ground height),
+`_carve_w` (0..1 blend weight) and `_carve_s` (water surface height, `-10000` where there
+is no water). Public reads are `carve_sample()` → `(height, weight)` and
+`water_surface_at()` → surface or `-10000`. The surface must always be **above** the
+carved height and **below** the banks, otherwise water ends up buried or floating;
+`tools/terraced_diagnose.gd` checks both.
+
+**World C — vertex colour (terrain mesh → `terraced_terrain.gdshader`)**
+
+| Channel | Meaning |
+| --- | --- |
+| `r` | rock weight |
+| `g` | snow weight |
+| `b` | sand / silt weight |
+| `a` | grass weight |
+
+**World C — shader `anim` uniform**: every animated shader (`terraced_water`,
+`terraced_grass`, `terraced_foliage`, `terraced_clouds`) takes `anim`; 1.0 runs,
+0.0 freezes. `TS.animations_enabled` is the single source for it.
+
 ---
 
 ## 4. Rules that keep parallel work mergeable

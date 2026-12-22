@@ -19,6 +19,7 @@ var atmosphere: TerracedAtmosphere
 var terrain: TerracedTerrain
 var water: TerracedWater
 var scatter: TerracedScatter
+var ambience: TerracedAmbience
 var player: TerracedPlayer
 
 var ui_layer: CanvasLayer
@@ -73,8 +74,14 @@ func _setup_world() -> void:
 	player = TerracedPlayer.new()
 	player.name = "TerracedPlayer"
 	add_child(player)
+	player.field = field
 	player.set_spawn(spawn_point + Vector3(0.0, 2.5, 0.0))
 	player.input_enabled = false
+
+	ambience = TerracedAmbience.new()
+	ambience.name = "Ambience"
+	add_child(ambience)
+	ambience.setup(field, player)
 
 	terrain.player = player
 	terrain.player.global_position = spawn_point + Vector3(0.0, 2.5, 0.0)
@@ -141,6 +148,11 @@ func _start_game() -> void:
 func _open_settings() -> void:
 	settings_menu.open()
 	player.input_enabled = false
+
+	ambience = TerracedAmbience.new()
+	ambience.name = "Ambience"
+	add_child(ambience)
+	ambience.setup(field, player)
 	touch.suspend(true)
 	_capture_mouse(false)
 
