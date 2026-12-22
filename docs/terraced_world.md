@@ -27,8 +27,9 @@ scripts/terraces/
   terraced_world.gd                 entry point: builds world, player, UI; game flow
   terraced_field.gd                 analytic height + river/lake carve field
   terraced_terrain.gd               chunk streaming, LOD, colliders, vertex colours
-  terraced_water.gd                 river ribbons, lake discs
-  terraced_scatter.gd               per-chunk grass, trees, boulders (MultiMesh)
+  terraced_water.gd                 river ribbons, lake discs, pond discs
+  terraced_scatter.gd               per-chunk grass, flowers, herbs, shrubs,
+                                    conifers, broadleaf trees, boulders
   terraced_atmosphere.gd            sky, sun, moon, three-layer fog, clouds, day cycle
   terraced_player.gd                movement, swimming, spring-arm camera
   terraced_ambience.gd              procedural wind + water audio (no files)
@@ -48,7 +49,7 @@ notified through `TS.add_listener(callable)` instead of a signal.
 
 | Option | Effect |
 | --- | --- |
-| Quality | Low / Medium / High / Ultra — drives view distance, shadows, LOD bias, scatter density, volumetric fog, SSAO/SSIL/SDFGI, MSAA, cloud deck |
+| Quality | Low / Medium / High / Ultra — drives view distance, shadows, LOD bias, all vegetation densities, volumetric fog, SSAO/SSIL/SDFGI, MSAA, cloud deck |
 | Fog density | 0 – 2.5× on top of the preset |
 | Animations | one switch for wind, water, cloud drift and the day cycle |
 | Touch controls | show/hide the whole on-screen control layer |
@@ -90,6 +91,50 @@ samples. Vertex colours carry the material weights: `r` rock, `g` snow, `b` sand
 and a fog tint driven by the sky horizon colour every frame, so fog and sky meet
 with no seam. The day cycle drives sun angle, sky palette, fog tint, cloud tint
 and moonlight, and freezes when animations are off.
+
+## Vegetation
+
+Everything is generated in code — no models, no textures, no billboard sheets.
+
+| Species | Mesh | Notes |
+| --- | --- | --- |
+| Grass | 3 curved blades, 9 tris | wind-animated, per-instance phase and dry tint |
+| Flowers | stem + 5 petals, 11 tris | petal colour picked per instance from a 5-colour palette |
+| Herbs | 7-leaf rosette, 21 tris | broad shade leaves, deeper green, slower sway |
+| Shrubs | 3 jittered foliage mounds, 144 tris | rough ground and forest edges |
+| Conifers | tapered trunk + 6 jagged skirts, 312 tris | higher, colder ground |
+| Broadleaf | trunk + 3 branches + 5 canopy clusters, 342 tris | lowlands |
+| Boulders | jittered sphere, 126 tris | moss on upward faces |
+
+Placement rules per chunk: slope and altitude limits per species, a shared
+patch-noise mask so plants grow in stands rather than uniformly, and a carve-field
+test that keeps everything out of rivers, lakes and ponds. Trees get a small
+random lean so nothing stands perfectly upright.
+
+Density comes from the quality preset (`grass_per_chunk`, `flowers_per_chunk`,
+`herbs_per_chunk`, `shrubs_per_chunk`, `trees_per_chunk`, `rocks_per_chunk`):
+
+| | Low | Medium | High | Ultra |
+| --- | --- | --- | --- | --- |
+| Grass | 450 | 1000 | 1900 | 3000 |
+| Flowers | 110 | 260 | 520 | 800 |
+| Herbs | 12 | 26 | 42 | 58 |
+| Shrubs | 10 | 18 | 30 | 42 |
+| Trees | 20 | 40 | 64 | 84 |
+| Rocks | 24 | 36 | 52 | 70 |
+
+A full chunk of vegetation is ~50 000 triangles at High. Vegetation is built in
+its own queue, one chunk per budget window, so a chunk never pays for its terrain
+mesh and its plants in the same frame (the terrain queue keeps its 7–9 ms budget).
+
+## Ponds
+
+`TerracedField` finds ponds rather than placing them: a candidate is accepted only
+where the ground is already a hollow — the ring around it has to sit measurably
+higher — and only if it is clear of rivers, lakes and other ponds. Each pond gets
+an irregular shoreline from the same wobble function as the lakes, a carved bowl
+(`pond_depth`, 2.6 m) and its own water disc. 18 by default across the 3.2 km
+world.
 
 ## Ambience and water
 

@@ -29,6 +29,11 @@ var material: ShaderMaterial
 var _chunks: Dictionary = {}       # Vector2i -> { node, mesh, body, lod, scatter }
 var _queue: Array[Dictionary] = []
 var _queued: Dictionary = {}       # Vector2i -> lod
+## Vegetation is built in its own queue, one chunk per budget window, so a
+## chunk never pays for its terrain mesh and its plants in the same frame.
+var _scatter_queue: Array[Dictionary] = []
+var _scatter_pending: Dictionary = {}
+var scatter_budget_ms := 6.0
 var _acc := 0.0
 var _warmup_total := 0
 var _warmup_done := 0
@@ -53,6 +58,7 @@ func _process(delta: float) -> void:
 		_acc = 0.0
 		_refresh_stream()
 	_build_some()
+	_build_scatter_some()
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +170,9 @@ func _refresh_stream() -> void:
 				_enqueue(coord, lod)
 			elif int(existing.lod) != lod:
 				_enqueue(coord, lod)
-			elif existing.scatter == null and scatter != null and dist <= float(TS.get_preset().scatter_distance):
+			elif existing.scatter == null and scatter != null \
+					and dist <= float(TS.get_preset().scatter_distance) \
+					and not _scatter_pending.has(coord) and not _queued.has(coord):
 				# The chunk was built out of scatter range and has since been
 				# approached: rebuild it so the vegetation appears.
 				_enqueue(coord, lod)
@@ -233,10 +241,27 @@ func _ensure_chunk(coord: Vector2i, lod: int) -> void:
 	if dist <= collision_distance:
 		data.body = _build_collider(node, coord)
 
-	if scatter != null and dist <= float(TS.get_preset().scatter_distance):
-		data.scatter = scatter.build_chunk(coord, build.heights, build.grid_n, CHUNK_SIZE, field)
-
 	_chunks[coord] = data
+
+	if scatter != null and dist <= float(TS.get_preset().scatter_distance):
+		_scatter_queue.append({"coord": coord, "heights": build.heights, "grid_n": build.grid_n})
+		_scatter_pending[coord] = true
+
+
+func _build_scatter_some() -> void:
+	if _scatter_queue.is_empty() or scatter == null:
+		return
+	var deadline := Time.get_ticks_usec() + int(scatter_budget_ms * 1000.0)
+	while not _scatter_queue.is_empty():
+		var job: Dictionary = _scatter_queue.pop_front()
+		var coord: Vector2i = job.coord
+		_scatter_pending.erase(coord)
+		var data: Variant = _chunks.get(coord)
+		if data == null or data.scatter != null:
+			continue  # the chunk streamed out again before its plants were built
+		data.scatter = scatter.build_chunk(coord, job.heights, job.grid_n, CHUNK_SIZE, field)
+		if Time.get_ticks_usec() > deadline:
+			break
 
 
 func _free_chunk(coord: Vector2i) -> void:

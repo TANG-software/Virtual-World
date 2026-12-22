@@ -30,11 +30,16 @@ var seed_value: int = 20261222
 var max_height := 640.0
 var river_count := 7
 var lake_depth := 8.0
+var pond_count := 18
+var pond_depth := 2.6
 
 ## Each river: Array[Dictionary] of { pos: Vector2, bed: float, width: float, t: float }
 var rivers: Array = []
-## Each lake: { center: Vector2, radius: float, level: float }
+## Each lake: { center: Vector2, radius: float, level: float, phase: float }
 var lakes: Array = []
+## Small standing water in natural hollows, away from the rivers.
+## Same shape as a lake: { center, radius, level, phase }
+var ponds: Array = []
 
 var _n_plains: FastNoiseLite
 var _n_plain_roll: FastNoiseLite
@@ -68,6 +73,7 @@ func _init(p_seed: int = 20261222) -> void:
 ## Full pipeline: trace rivers, carve them, then heights are queryable.
 func generate() -> void:
 	_generate_rivers()
+	_generate_ponds()
 	_splat_carve_field()
 
 
@@ -139,6 +145,11 @@ func water_proximity(x: float, z: float) -> float:
 		var d2 := Vector2(x - c.x, z - c.y).length() - float(lake.radius)
 		if d2 < best:
 			best = d2
+	for pond in ponds:
+		var pc: Vector2 = pond.center
+		var d3 := Vector2(x - pc.x, z - pc.y).length() - float(pond.radius)
+		if d3 < best:
+			best = d3
 	if best > 220.0:
 		return 0.0
 	return clampf(1.0 - best / 220.0, 0.0, 1.0)
@@ -475,6 +486,71 @@ func lake_radius_at(lake: Dictionary, angle: float) -> float:
 
 
 # ---------------------------------------------------------------------------
+# Ponds
+# ---------------------------------------------------------------------------
+
+## Ponds are found, not placed: a candidate is accepted only where the ground is
+## already a hollow (the ring around it is measurably higher), so the water sits
+## in a natural dip instead of on a stamped disc.
+func _generate_ponds() -> void:
+	ponds.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 991
+	var attempts := 0
+
+	while ponds.size() < pond_count and attempts < 1400:
+		attempts += 1
+		var p := Vector2(
+			rng.randf_range(-HALF_SIZE * 0.86, HALF_SIZE * 0.86),
+			rng.randf_range(-HALF_SIZE * 0.86, HALF_SIZE * 0.86))
+		var h := _raw_height(p.x, p.y)
+		if h < 10.0 or h > 230.0:
+			continue
+
+		var r := rng.randf_range(13.0, 44.0)
+
+		# Must be a hollow: the surrounding ring has to sit higher.
+		var ring := 0.0
+		for k in range(8):
+			var a := float(k) / 8.0 * TAU
+			ring += _raw_height(p.x + cos(a) * r * 1.75, p.y + sin(a) * r * 1.75)
+		ring /= 8.0
+		if ring - h < 1.1:
+			continue
+
+		# Keep clear of rivers, lakes and other ponds.
+		var crowded := false
+		for river in rivers:
+			for node in river:
+				if (node.pos as Vector2).distance_to(p) < 95.0:
+					crowded = true
+					break
+			if crowded:
+				break
+		if crowded:
+			continue
+		for lake in lakes:
+			if (lake.center as Vector2).distance_to(p) < float(lake.radius) + 130.0:
+				crowded = true
+				break
+		if crowded:
+			continue
+		for other in ponds:
+			if (other.center as Vector2).distance_to(p) < 170.0:
+				crowded = true
+				break
+		if crowded:
+			continue
+
+		ponds.append({
+			"center": p,
+			"radius": r,
+			"level": h + 0.85,
+			"phase": rng.randf() * TAU,
+		})
+
+
+# ---------------------------------------------------------------------------
 # Carve field
 # ---------------------------------------------------------------------------
 
@@ -492,7 +568,9 @@ func _splat_carve_field() -> void:
 			_splat_river_node(node)
 
 	for lake in lakes:
-		_splat_lake(lake)
+		_splat_lake(lake, lake_depth)
+	for pond in ponds:
+		_splat_lake(pond, pond_depth)
 
 	_carve_ready = true
 
@@ -532,7 +610,7 @@ func _splat_river_node(node: Dictionary) -> void:
 				_carve_s[idx] = float(node.bed) + 0.55
 
 
-func _splat_lake(lake: Dictionary) -> void:
+func _splat_lake(lake: Dictionary, depth: float) -> void:
 	var n := CARVE_RES
 	var c: Vector2 = lake.center
 	var radius: float = lake.radius * 1.28
@@ -559,7 +637,7 @@ func _splat_lake(lake: Dictionary) -> void:
 			if r_eff < 1.0:
 				continue
 			var norm := clampf(d / r_eff, 0.0, 1.0)
-			var bowl := level - lake_depth * (1.0 - norm * norm)
+			var bowl := level - depth * (1.0 - norm * norm)
 			var t := smoothstep(1.0, 1.4, d / r_eff)
 			var weight := 1.0 - t
 			var idx := j * n + i

@@ -8,6 +8,8 @@ const RIVER_WIDTH_SCALE := 0.44
 const WATER_OFFSET := 0.55
 const LAKE_SEGMENTS := 64
 const LAKE_RINGS := 10
+const POND_SEGMENTS := 40
+const POND_RINGS := 6
 
 var material: ShaderMaterial
 var _root: Node3D
@@ -25,7 +27,9 @@ func build(field: TerracedField) -> void:
 	for river in field.rivers:
 		_build_river(river)
 	for lake in field.lakes:
-		_build_lake(lake, field)
+		_build_basin(lake, field, LAKE_SEGMENTS, LAKE_RINGS, "Lake")
+	for pond in field.ponds:
+		_build_basin(pond, field, POND_SEGMENTS, POND_RINGS, "Pond")
 
 	if not TS.has_listener(_apply_settings):
 		TS.add_listener(_apply_settings)
@@ -98,15 +102,16 @@ func _build_river(nodes: Array) -> void:
 	_add_surface("River_%d" % _root.get_child_count(), verts, normals, uvs, indices)
 
 
-func _build_lake(lake: Dictionary, field: TerracedField) -> void:
+func _build_basin(lake: Dictionary, field: TerracedField, segments: int,
+		rings: int, label: String) -> void:
 	var center: Vector2 = lake.center
 	var level: float = lake.level + WATER_OFFSET * 0.5
 	# The shoreline follows the same wobble the carve field used, so the water
 	# always fits its basin instead of sitting in a perfect circle.
 	var rim: Array[float] = []
-	for s in range(LAKE_SEGMENTS):
-		var a := float(s) / float(LAKE_SEGMENTS) * TAU
-		rim.append(field.lake_radius_at(lake, a) * 1.04)
+	for s in range(segments):
+		var a := float(s) / float(segments) * TAU
+		rim.append(field.lake_radius_at(lake, a) * 1.18)
 
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -119,29 +124,29 @@ func _build_lake(lake: Dictionary, field: TerracedField) -> void:
 	uvs.append(Vector2(0.5, 0.5))
 
 	# Ring vertices.
-	for r in range(1, LAKE_RINGS + 1):
-		var frac := float(r) / float(LAKE_RINGS)
-		for s in range(LAKE_SEGMENTS):
-			var a := float(s) / float(LAKE_SEGMENTS) * TAU
+	for r in range(1, rings + 1):
+		var frac := float(r) / float(rings)
+		for s in range(segments):
+			var a := float(s) / float(segments) * TAU
 			var rr: float = rim[s] * frac
 			verts.append(Vector3(center.x + cos(a) * rr, level, center.y + sin(a) * rr))
 			normals.append(Vector3.UP)
 			uvs.append(Vector2(0.5 + 0.5 * frac, rr * 0.12))
 
 	# Fan from the centre to ring 1.
-	for s in range(LAKE_SEGMENTS):
+	for s in range(segments):
 		var a := 1 + s
-		var b := 1 + (s + 1) % LAKE_SEGMENTS
+		var b := 1 + (s + 1) % segments
 		indices.append(0)
 		indices.append(a)
 		indices.append(b)
 
 	# Quad rings.
-	for r in range(LAKE_RINGS - 1):
-		var ring0 := 1 + r * LAKE_SEGMENTS
-		var ring1 := ring0 + LAKE_SEGMENTS
-		for s in range(LAKE_SEGMENTS):
-			var s1 := (s + 1) % LAKE_SEGMENTS
+	for r in range(rings - 1):
+		var ring0 := 1 + r * segments
+		var ring1 := ring0 + segments
+		for s in range(segments):
+			var s1 := (s + 1) % segments
 			var a := ring0 + s
 			var b := ring0 + s1
 			var c := ring1 + s
@@ -153,7 +158,7 @@ func _build_lake(lake: Dictionary, field: TerracedField) -> void:
 			indices.append(c)
 			indices.append(d)
 
-	_add_surface("Lake_%d" % _root.get_child_count(), verts, normals, uvs, indices)
+	_add_surface("%s_%d" % [label, _root.get_child_count()], verts, normals, uvs, indices)
 
 
 func _add_surface(name: String, verts: PackedVector3Array, normals: PackedVector3Array,

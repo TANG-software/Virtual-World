@@ -16,7 +16,8 @@ func _initialize() -> void:
 	var t0 := Time.get_ticks_msec()
 	field.generate()
 	print("generate: ", Time.get_ticks_msec() - t0, " ms")
-	print("rivers: ", field.rivers.size(), "  lakes: ", field.lakes.size())
+	print("rivers: ", field.rivers.size(), "  lakes: ", field.lakes.size(),
+		"  ponds: ", field.ponds.size())
 
 	# Height bands across the whole world.
 	var bands := [0, 0, 0, 0, 0, 0]
@@ -66,6 +67,20 @@ func _initialize() -> void:
 				covered += 1
 		print("cross-section below water level: ", covered, "/21  (channel width ",
 			snappedf(float(mid.width), 0.1), " m)")
+
+	# Ponds must sit in hollows, with water above the bed.
+	var bad_ponds := 0
+	for pond in field.ponds:
+		var pc: Vector2 = pond.center
+		var surf := field.water_surface_at(pc.x, pc.y)
+		if surf - field.get_height(pc.x, pc.y) < 0.5:
+			bad_ponds += 1
+	print("ponds whose water is not above their bed (BUG if > 0): ", bad_ponds)
+	if field.ponds.size() > 0:
+		var p0 = field.ponds[0]
+		print("first pond: r=", snappedf(float(p0.radius), 0.1),
+			" surface-bed=", snappedf(field.water_surface_at(p0.center.x, p0.center.y)
+				- field.get_height(p0.center.x, p0.center.y), 0.01))
 
 	# Water surface must sit above the bed and below the banks.
 	for lake in field.lakes.slice(0, 3):
@@ -136,6 +151,20 @@ func _write_preview(field: TerracedField) -> void:
 			var j := int((p.y + TerracedField.HALF_SIZE) / world * float(SIZE))
 			if i >= 0 and i < SIZE and j >= 0 and j < SIZE:
 				img.set_pixel(i, j, Color(0.35, 0.75, 1.0))
+
+	for pond in field.ponds:
+		var pc2: Vector2 = pond.center
+		var pr: float = float(pond.radius) * 1.28
+		var pi0 := int((pc2.x - pr + TerracedField.HALF_SIZE) / world * float(SIZE))
+		var pi1 := int((pc2.x + pr + TerracedField.HALF_SIZE) / world * float(SIZE))
+		var pj0 := int((pc2.y - pr + TerracedField.HALF_SIZE) / world * float(SIZE))
+		var pj1 := int((pc2.y + pr + TerracedField.HALF_SIZE) / world * float(SIZE))
+		for j in range(maxi(pj0, 0), mini(pj1, SIZE)):
+			for i in range(maxi(pi0, 0), mini(pi1, SIZE)):
+				var pdx := (float(i) + 0.5) * step - TerracedField.HALF_SIZE - pc2.x
+				var pdz := (float(j) + 0.5) * step - TerracedField.HALF_SIZE - pc2.y
+				if Vector2(pdx, pdz).length() < field.lake_radius_at(pond, atan2(pdz, pdx)):
+					img.set_pixel(i, j, Color(0.26, 0.60, 0.82))
 
 	for lake in field.lakes:
 		var c2: Vector2 = lake.center
