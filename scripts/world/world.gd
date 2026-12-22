@@ -8,6 +8,7 @@ extends Node3D
 
 var environment: EnvironmentController
 var terrain: TerrainWorld
+var vegetation: Vegetation
 var water: WaterPlane
 var player: PlayerController
 var ui: UIRoot
@@ -16,6 +17,7 @@ var ui: UIRoot
 func _ready() -> void:
 	_setup_environment()
 	_setup_terrain()
+	_setup_vegetation()
 	_setup_water()
 	_setup_player()
 	_setup_ui()
@@ -28,12 +30,31 @@ func _ready() -> void:
 ## running world a few seconds in, which catches streaming or grounding bugs
 ## without opening the editor.
 func _world_report() -> void:
-	await get_tree().create_timer(3.0).timeout
+	await get_tree().create_timer(4.0).timeout
 	print("[report] chunks=%d  player=%s  on_ground=%s  quality=%s" % [
 		terrain.chunk_count(), player.global_position, player.on_ground, GameSettings.quality_name()])
 	print("[report] terrain height at spawn=%.1f  sea=%.1f" % [
-		terrain.sample_height(player.global_position.x, player.global_position.z), terrain.sea_level()])
+		sample_height_at_spawn(), terrain.sea_level()])
+	print("[report] terrain props: trees=%d shrubs=%d rocks=%d" % [
+		_count_instances(terrain, "TreesFar"), _count_instances(terrain, "Shrubs"), _count_instances(terrain, "Rocks")])
+	print("[report] vegetation: patches=%d grass=%d flowers=%d herbs=%d reeds=%d" % [
+		vegetation.get_child_count(), _count_instances(vegetation, "Grass"), _count_instances(vegetation, "Flowers"),
+		_count_instances(vegetation, "Herbs"), _count_instances(vegetation, "Reeds")])
 	get_tree().quit()
+
+
+func sample_height_at_spawn() -> float:
+	return terrain.sample_height(player.global_position.x, player.global_position.z)
+
+
+## Counts instances of every MultiMesh whose name matches, recursively.
+func _count_instances(node: Node, name_filter: String) -> int:
+	var total := 0
+	for child in node.get_children():
+		if child is MultiMeshInstance3D and child.multimesh and String(child.name).begins_with(name_filter):
+			total += child.multimesh.instance_count
+		total += _count_instances(child, name_filter)
+	return total
 
 
 func _setup_environment() -> void:
@@ -46,6 +67,14 @@ func _setup_terrain() -> void:
 	terrain = TerrainWorld.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
+
+
+func _setup_vegetation() -> void:
+	vegetation = Vegetation.new()
+	vegetation.name = "Vegetation"
+	vegetation.terrain = terrain
+	vegetation.props = terrain.props
+	add_child(vegetation)
 
 
 func _setup_water() -> void:
@@ -65,6 +94,7 @@ func _setup_player() -> void:
 	# Face roughly towards the highest nearby ground so the first view is a good one.
 	player.yaw = deg_to_rad(-35.0)
 	terrain.set_target(player)
+	vegetation.set_target(player)
 
 
 func _setup_ui() -> void:

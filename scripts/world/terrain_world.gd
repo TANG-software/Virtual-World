@@ -12,13 +12,9 @@ const CHUNK_SIZE := TerrainParams.CHUNK_SIZE
 
 var params: TerrainParams
 var generator: TerrainGenerator
+var props: PropLibrary
 
 var terrain_material: ShaderMaterial
-var foliage_material: ShaderMaterial
-var bark_material: StandardMaterial3D
-var rock_material: StandardMaterial3D
-var tree_mesh: ArrayMesh
-var rock_mesh: ArrayMesh
 
 var _chunks: Dictionary = {}
 var _tasks: Dictionary = {}
@@ -65,28 +61,27 @@ func _build_resources() -> void:
 	terrain_material.set_shader_parameter("anim_speed", GameSettings.anim_factor())
 	_apply_material_quality()
 
-	foliage_material = ShaderMaterial.new()
-	foliage_material.shader = preload("res://shaders/foliage.gdshader")
-	foliage_material.set_shader_parameter("anim_speed", GameSettings.anim_factor())
-
-	bark_material = StandardMaterial3D.new()
-	bark_material.albedo_color = Color(0.22, 0.16, 0.12)
-	bark_material.roughness = 0.95
-	bark_material.metallic_specular = 0.1
-
-	rock_material = StandardMaterial3D.new()
-	rock_material.albedo_color = Color(0.42, 0.41, 0.39)
-	rock_material.roughness = 0.92
-	rock_material.metallic_specular = 0.12
-
-	tree_mesh = _build_tree_mesh()
-	rock_mesh = _build_rock_mesh()
+	props = PropLibrary.new()
+	props.build()
 
 
 func _on_quality_changed() -> void:
 	_configure()
 	_apply_material_quality()
 	rebuild()
+
+
+## How far away trees keep their detailed mesh.
+func near_tree_distance() -> float:
+	match GameSettings.quality:
+		0:
+			return 70.0
+		1:
+			return 110.0
+		2:
+			return 150.0
+		_:
+			return 190.0
 
 
 ## Detail that only makes sense on faster hardware.
@@ -205,7 +200,7 @@ func _build_chunk(key: Vector2i, data: Dictionary) -> void:
 	var chunk := TerrainChunk.new()
 	chunk.name = "Chunk_%d_%d" % [key.x, key.y]
 	chunk.position = Vector3(float(key.x) * CHUNK_SIZE, 0.0, float(key.y) * CHUNK_SIZE)
-	chunk.build(data, terrain_material, tree_mesh, rock_mesh)
+	chunk.build(data, props, terrain_material, near_tree_distance())
 	add_child(chunk)
 	_chunks[key] = chunk
 	chunks_changed.emit(_chunks.size())
@@ -266,67 +261,3 @@ func find_spawn_point() -> Vector3:
 				best_score = score
 				best = Vector3(x, h, z)
 	return best
-
-
-# ── Prop meshes ─────────────────────────────────────────────────────────────
-
-func _build_tree_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-
-	# Trunk (surface 0)
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.14
-	trunk.bottom_radius = 0.34
-	trunk.height = 5.4
-	trunk.radial_segments = 6
-	trunk.rings = 1
-	trunk.cap_top = false
-	trunk.cap_bottom = true
-	st.append_from(trunk, 0, Transform3D(Basis(), Vector3(0.0, 2.7, 0.0)))
-	var mesh := st.commit()
-
-	# Canopy (surface 1) — three stacked cones, cheap and reads well at distance.
-	st.clear()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 2.4
-	cone.height = 3.8
-	cone.radial_segments = 7
-	cone.rings = 1
-	cone.cap_top = false
-	cone.cap_bottom = true
-	st.append_from(cone, 0, Transform3D(Basis(), Vector3(0.0, 6.2, 0.0)))
-	st.append_from(cone, 0, Transform3D(Basis().scaled(Vector3(0.76, 0.86, 0.76)), Vector3(0.0, 7.9, 0.0)))
-	st.append_from(cone, 0, Transform3D(Basis().scaled(Vector3(0.5, 0.74, 0.5)), Vector3(0.0, 9.3, 0.0)))
-	st.commit(mesh)
-
-	mesh.surface_set_material(0, bark_material)
-	mesh.surface_set_material(1, foliage_material)
-	return mesh
-
-
-func _build_rock_mesh() -> ArrayMesh:
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 1.5
-	sphere.radial_segments = 7
-	sphere.rings = 4
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.append_from(sphere, 0, Transform3D.IDENTITY)
-	# Push vertices around so no two rocks look alike.
-	var arrays := st.commit_to_arrays()
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 991
-	for i in range(verts.size()):
-		var v := verts[i]
-		var jitter := 0.82 + rng.randf() * 0.36
-		verts[i] = Vector3(v.x * jitter, v.y * (0.75 + rng.randf() * 0.4), v.z * jitter)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, rock_material)
-	return mesh

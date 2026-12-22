@@ -132,7 +132,10 @@ func _build_graphics() -> void:
 	_rows["view_distance"] = vd
 
 	var fog := _slider(0.0, 2.5, 0.05, GameSettings.fog_density, func(v: float) -> void:
-		GameSettings.set_fog_density(v))
+		GameSettings.fog_density = v
+		GameSettings.settings_changed.emit("environment"))
+	fog.drag_ended.connect(func(_c: bool) -> void:
+		GameSettings.save_settings())
 	_row("Fog density", fog, _value_label(fog))
 	_rows["fog_density"] = fog
 
@@ -156,6 +159,15 @@ func _build_graphics() -> void:
 		GameSettings.clouds = on
 		GameSettings.settings_changed.emit("graphics")
 		GameSettings.save_settings())
+
+	# Rebuilding the vegetation ring is expensive, so it only happens when the
+	# slider is released — dragging stays smooth.
+	var grass := _slider(0.0, 1.5, 0.05, GameSettings.grass_density, func(v: float) -> void:
+		GameSettings.grass_density = v)
+	grass.drag_ended.connect(func(_c: bool) -> void:
+		GameSettings.set_grass_density(GameSettings.grass_density))
+	_row("Grass & plants", grass, _value_label(grass))
+	_rows["grass_density"] = grass
 
 	var msaa := OptionButton.new()
 	msaa.add_item("Off")
@@ -205,7 +217,8 @@ func _build_controls() -> void:
 		GameSettings.set_touch_controls(on))
 
 	var sens := _slider(0.2, 3.0, 0.05, GameSettings.look_sensitivity, func(v: float) -> void:
-		GameSettings.look_sensitivity = v
+		GameSettings.look_sensitivity = v)
+	sens.drag_ended.connect(func(_c: bool) -> void:
 		GameSettings.save_settings())
 	_row("Look sensitivity", sens, _value_label(sens))
 	_rows["sensitivity"] = sens
@@ -317,6 +330,7 @@ func _refresh() -> void:
 	_set_slider("day_length", GameSettings.day_length)
 	_set_slider("time_of_day", GameSettings.time_of_day)
 	_set_slider("sensitivity", GameSettings.look_sensitivity)
+	_set_slider("grass_density", GameSettings.grass_density)
 	_set_check("volumetric_fog", GameSettings.volumetric_fog)
 	_set_check("shadows", GameSettings.shadows)
 	_set_check("ssao", GameSettings.ssao)

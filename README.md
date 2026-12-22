@@ -65,9 +65,25 @@ a moving sun, a moon, height fog pooling in the valleys, distance haze with
 aerial perspective, volumetric fog for light shafts (desktop), SSAO, glow and
 ACES tonemapping. A drifting cloud sheet sits at 900 m.
 
-**Props** are instanced per chunk: low-poly trees (trunk + three cone tiers,
-wind sway in `shaders/foliage.gdshader`) and rocks, scattered by forest/rock
-masks and rejected on cliffs, peaks, beaches and rivers.
+**A living world.** Everything that grows is real geometry, generated in code
+(`scripts/world/prop_library.gd`) — there is not a single texture in the project.
+
+| Layer | What it is |
+|---|---|
+| Trees | Three species: broadleaf (trunk + branches + five canopy blobs), conifer (five stacked skirts), birch (pale slender trunk, light crown). Placed in groves by a forest mask, thinning towards the tree line, kept off cliffs, beaches and rivers. |
+| Grass | Tufts of five curved, tapering blades that sway in a travelling gust. Only exists in a ring of 26 m patches around the player, so the whole world can be grassy without the cost. |
+| Wildflowers | Stem plus a crossed bloom; the petal colour (white, yellow, pink or blue) comes from a world-space hash, so meadows bloom in mixed colours. |
+| Herbs | Small three-leaf sprigs scattered through the grass. |
+| Shrubs | Multi-blob bushes on forest edges, meadows and river banks. |
+| Reeds | Tall rushes in the band just above the waterline of rivers, ponds and lakes. |
+| Rocks | Jittered spheres, preferring steep and high ground. |
+
+All of it sways with the wind (`shaders/grass.gdshader`, `foliage.gdshader`),
+and the whole layer obeys the animation on/off switch and the grass density
+slider.
+
+**Ponds** are carved as small round hollows in the flat lowlands, on top of the
+larger lake basins — the single water plane fills them all.
 
 ---
 
@@ -76,18 +92,26 @@ masks and rejected on cliffs, peaks, beaches and rivers.
 * **Chunk streaming** — a ring of chunks around the player, built on
   `WorkerThreadPool`. Workers only produce `Packed*Array` data; the main thread
   builds meshes. No scene-tree access crosses a thread.
+* **Grass ring** — grass, flowers, herbs and reeds live in their own 26 m patch
+  ring around the player, generated the same way. Density is a slider, so the
+  same system covers a phone and a desktop.
+* **Tree LOD** — close trees use the detailed species meshes; past 70–190 m
+  (by preset) a single cheap tree mesh takes over, switched by visibility
+  ranges. Same transforms, no popping logic to maintain.
 * **Analytic collision** — the player is grounded against the same height
   function the mesh uses, so there are zero terrain collision bodies, no seams,
   and exact ground contact at any distance. (Swap in `HeightMapShape3D` per
   chunk if you later need physics props to collide.)
 * **Quality presets** — Low / Medium / High / Ultra scale render resolution,
   MSAA, shadows, volumetric fog, SSAO, glow, clouds, terrain resolution
-  (33 → 81 verts per side), chunk radius, tree density and water detail.
+  (33 → 81 verts per side), chunk radius, tree density, grass density and water
+  detail.
 
 ## Settings (all live, all saved)
 
 *Graphics* — quality preset, render scale, view distance, fog density,
-volumetric fog, shadows, ambient occlusion, glow, cloud layer, anti-aliasing.
+volumetric fog, shadows, ambient occlusion, glow, cloud layer, grass & plant
+density, anti-aliasing.
 
 *Animation* — master on/off, animation speed, day/night cycle, day length,
 time of day.
@@ -110,17 +134,20 @@ scripts/
     world.gd                   root: builds env + terrain + water + player + UI
     terrain_params.gd          tunable world constants
     terrain_generator.gd       height field, chunk data, prop scattering
-    terrain_world.gd           threaded chunk streaming, prop meshes
-    terrain_chunk.gd           one chunk: mesh + MultiMesh props
+    terrain_world.gd           threaded chunk streaming
+    terrain_chunk.gd           one chunk: ground mesh + trees + shrubs + rocks
+    vegetation.gd              near-field grass / flowers / herbs / reeds ring
+    prop_library.gd            every mesh and material: 3 tree species, shrubs,
+                               rocks, grass tufts, flowers, herbs, reeds
     environment_controller.gd  sky, sun, fog, clouds, day cycle
-    water_plane.gd             endless water surface
+    water_plane.gd             endless water surface (rivers, ponds, lakes, sea)
   player/player_controller.gd  movement, camera rig, touch + keyboard input
   ui/
     ui_root.gd                 HUD, menu button, wiring
     settings_menu.gd           the settings panel
     touch_controls.gd          thumb stick, look area, action buttons
     ui_theme.gd                shared style
-shaders/                       terrain, water, foliage, clouds
+shaders/                       terrain, water, foliage, grass, flowers, clouds
 tools/terrain_report.gd        dev tool: statistical report of the world
 ```
 
@@ -164,10 +191,12 @@ The repo is shared by several people/agents, so keep to these rules:
 ### Good next steps
 
 * Height-map physics colliders per chunk for physics props and vehicles.
-* Grass / flower MultiMeshes with distance fade.
+* Tree collision near the player (trunks only) so forests can be walked into.
+* Cross-billboard grass with an alpha texture for a softer, denser look.
 * LOD (half-resolution far chunks) and an impostor ring at the view edge.
 * Water depth-based transparency, shoreline foam and reflections.
 * Weather: rain particles, wind gusts driving the fog, snow at altitude.
+* Seasons: swap foliage and ground-cover palettes.
 * Wildlife, points of interest, a minimap.
 
 ---

@@ -33,6 +33,7 @@ const PRESETS := {
 		"terrain_resolution": 33,
 		"chunk_radius": 2,
 		"tree_density": 0.30,
+		"grass_density": 0.60,
 		"water_detail": 0.0,
 	},
 	Quality.MEDIUM: {
@@ -49,6 +50,7 @@ const PRESETS := {
 		"terrain_resolution": 49,
 		"chunk_radius": 3,
 		"tree_density": 0.60,
+		"grass_density": 0.85,
 		"water_detail": 0.5,
 	},
 	Quality.HIGH: {
@@ -65,6 +67,7 @@ const PRESETS := {
 		"terrain_resolution": 65,
 		"chunk_radius": 4,
 		"tree_density": 1.0,
+		"grass_density": 1.05,
 		"water_detail": 1.0,
 	},
 	Quality.ULTRA: {
@@ -81,6 +84,7 @@ const PRESETS := {
 		"terrain_resolution": 81,
 		"chunk_radius": 5,
 		"tree_density": 1.35,
+		"grass_density": 1.35,
 		"water_detail": 1.0,
 	},
 }
@@ -100,6 +104,7 @@ var view_distance := 1.0
 var terrain_resolution := 65
 var chunk_radius := 4
 var tree_density := 1.0
+var grass_density := 1.0
 var water_detail := 1.0
 var fog_density := 1.0
 var world_seed := 20241222
@@ -174,6 +179,7 @@ func _apply_preset(q: int) -> void:
 	terrain_resolution = p["terrain_resolution"]
 	chunk_radius = p["chunk_radius"]
 	tree_density = p["tree_density"]
+	grass_density = p["grass_density"]
 	water_detail = p["water_detail"]
 
 
@@ -211,6 +217,13 @@ func set_touch_controls(value: bool) -> void:
 	save_settings()
 
 
+## Grass and ground-cover density multiplier (0 = off, 1.5 = lush).
+func set_grass_density(value: float) -> void:
+	grass_density = clampf(value, 0.0, 1.5)
+	settings_changed.emit("graphics")
+	save_settings()
+
+
 func set_fog_density(value: float) -> void:
 	fog_density = clampf(value, 0.0, 2.5)
 	settings_changed.emit("environment")
@@ -231,6 +244,7 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "view_distance", view_distance)
 	cfg.set_value("graphics", "fog_density", fog_density)
 	cfg.set_value("graphics", "world_seed", world_seed)
+	cfg.set_value("graphics", "grass_density", grass_density)
 	cfg.set_value("graphics", "volumetric_fog", volumetric_fog)
 	cfg.set_value("graphics", "shadows", shadows)
 	cfg.set_value("graphics", "ssao", ssao)
@@ -257,6 +271,7 @@ func load_settings() -> void:
 	quality = int(cfg.get_value("graphics", "quality", quality))
 	fog_density = float(cfg.get_value("graphics", "fog_density", fog_density))
 	world_seed = int(cfg.get_value("graphics", "world_seed", world_seed))
+	grass_density = float(cfg.get_value("graphics", "grass_density", grass_density))
 	animations_enabled = bool(cfg.get_value("animation", "enabled", animations_enabled))
 	animation_speed = float(cfg.get_value("animation", "speed", animation_speed))
 	day_cycle = bool(cfg.get_value("animation", "day_cycle", day_cycle))

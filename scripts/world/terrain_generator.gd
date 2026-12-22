@@ -28,6 +28,8 @@ var _n_river2: FastNoiseLite
 var _n_forest: FastNoiseLite
 var _n_rock: FastNoiseLite
 var _n_lake: FastNoiseLite
+var _n_pond: FastNoiseLite
+var _n_meadow: FastNoiseLite
 
 
 func setup(p: TerrainParams) -> void:
@@ -49,6 +51,8 @@ func setup(p: TerrainParams) -> void:
 	_n_forest = _noise(s + 11, 0.0055, 3, 0.55)
 	_n_rock = _noise(s + 12, 0.02, 2, 0.50)
 	_n_lake = _noise(s + 13, 0.0013, 2, 0.50)
+	_n_pond = _noise(s + 14, 0.0075, 2, 0.50)
+	_n_meadow = _noise(s + 15, 0.0035, 2, 0.50)
 
 
 func _noise(seed_value: int, frequency: float, octaves: int, gain: float, warp := 0.0) -> FastNoiseLite:
@@ -122,6 +126,11 @@ func sample_height(x: float, z: float) -> float:
 	var lake: float = smoothstep(0.58, 0.84, _n_lake.get_noise_2d(x, z) * 0.5 + 0.5)
 	if lake > 0.001 and h < TerrainParams.SEA_LEVEL + 22.0 and h > bed:
 		h = lerpf(h, TerrainParams.SEA_LEVEL - 3.0, lake * 0.92)
+
+	# 6b ── Ponds: small round hollows dotted across the flat lowlands.
+	var pond: float = smoothstep(0.60, 0.88, _n_pond.get_noise_2d(x, z) * 0.5 + 0.5)
+	if pond > 0.001 and h < TerrainParams.SEA_LEVEL + 12.0 and h > TerrainParams.SEA_LEVEL - 0.5:
+		h = lerpf(h, TerrainParams.SEA_LEVEL - 2.2, pond * 0.95)
 
 	# 7 ── Soft sea floor so the ocean has a real bottom.
 	var floor_y: float = TerrainParams.SEA_LEVEL - 26.0
@@ -245,8 +254,34 @@ func build_chunk_data(cx: int, cz: int) -> Dictionary:
 		"min_height": min_h,
 		"max_height": max_h,
 		"trees": props["trees"],
+		"shrubs": props["shrubs"],
 		"rocks": props["rocks"],
 	}
+
+
+# ── Biome / ground cover ────────────────────────────────────────────────────
+
+## How much of each kind of ground cover belongs at this point.
+## Returns (grass, flowers, shrubs, herbs), each 0..1.
+## slope is a gradient: 0 flat, 1 = 45 degrees.
+func ground_cover(x: float, z: float, h: float, slope: float) -> Vector4:
+	if h < TerrainParams.SEA_LEVEL + 0.6:
+		return Vector4.ZERO
+	var moist: float = _n_forest.get_noise_2d(x, z) * 0.5 + 0.5
+	var meadow: float = smoothstep(0.38, 0.66, _n_meadow.get_noise_2d(x, z) * 0.5 + 0.5)
+	var alt: float = clampf((h - TerrainParams.SEA_LEVEL) / 120.0, 0.0, 1.0)
+	var flat: float = 1.0 - smoothstep(0.12, 0.52, slope)
+
+	var grass: float = flat * (1.0 - alt * 0.72)
+	var flowers: float = grass * meadow * (0.55 + moist * 0.45)
+	var shrubs: float = flat * smoothstep(0.32, 0.78, moist) * (1.0 - alt * 0.8) * 0.9
+	var herbs: float = grass * (0.35 + moist * 0.5)
+	return Vector4(grass, flowers, shrubs, herbs)
+
+
+## Forest density 0..1 at this point (used for tree clustering).
+func forest_density(x: float, z: float) -> float:
+	return clampf(_n_forest.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
 
 
 # ── Prop scattering ─────────────────────────────────────────────────────────
@@ -257,12 +292,13 @@ func _scatter_props(cx: int, cz: int, heights: PackedFloat32Array, res: int,
 	rng.seed = int(params.world_seed) + cx * 73856093 + cz * 19349663
 
 	var trees: Array = []
+	var shrubs: Array = []
 	var rocks: Array = []
 	var n: int = res + 2
 	var density: float = params.tree_density
 
-	# Trees: clustered by a forest mask, kept off cliffs, peaks, beaches, rivers.
-	var tree_attempts: int = int(150.0 * density)
+	# ── Trees: clustered groves, kept off cliffs, peaks, beaches and rivers.
+	var tree_attempts: int = int(430.0 * density)
 	for _i in range(tree_attempts):
 		var lx: float = rng.randf() * TerrainParams.CHUNK_SIZE
 		var lz: float = rng.randf() * TerrainParams.CHUNK_SIZE
@@ -270,32 +306,61 @@ func _scatter_props(cx: int, cz: int, heights: PackedFloat32Array, res: int,
 		var gj: int = clampi(int(lz / spacing), 0, res - 1)
 		var hi: int = (gj + 1) * n + (gi + 1)
 		var h: float = heights[hi]
-		if h < TerrainParams.SEA_LEVEL + 2.0 or h > 155.0:
+		if h < TerrainParams.SEA_LEVEL + 2.0 or h > 158.0:
 			continue
 		var dhx: float = heights[hi + 2] - heights[hi - 2]
 		var dhz: float = heights[hi + 2 * n] - heights[hi - 2 * n]
 		var slope: float = sqrt(dhx * dhx + dhz * dhz) / (4.0 * spacing)
-		if slope > 0.62:
+		if slope > 0.55:
 			continue
 		var wx: float = origin_x + lx
 		var wz: float = origin_z + lz
 		if river_distance(wx, wz) < params.river_width * 2.2:
 			continue
 		# Forest mask: dense groves, open meadows between them.
-		var forest: float = _n_forest.get_noise_2d(wx, wz) * 0.5 + 0.5
-		if rng.randf() > forest * 1.55:
+		var forest: float = forest_density(wx, wz)
+		if rng.randf() > forest * 1.95:
 			continue
-		var scale: float = rng.randf_range(0.7, 1.5)
+		# Trees get thinner towards the tree line.
+		if h > 120.0 and rng.randf() < (h - 120.0) / 60.0:
+			continue
+		var scale: float = rng.randf_range(0.75, 1.55)
 		var basis := Basis()
 		basis = basis.rotated(Vector3.UP, rng.randf() * TAU)
-		basis = basis.scaled(Vector3(scale, scale * rng.randf_range(0.9, 1.25), scale))
-		var pos := Vector3(wx, h - 0.25, wz)
+		basis = basis.scaled(Vector3(scale, scale * rng.randf_range(0.92, 1.22), scale))
 		trees.append({
-			"transform": Transform3D(basis, pos),
-			"color": _tree_tint(rng, h),
+			"transform": Transform3D(basis, Vector3(wx, h - 0.25, wz)),
+			"species": _pick_species(rng, h, forest),
 		})
 
-	# Rocks: prefer steeper, higher, rockier ground.
+	# ── Shrubs and bushes: forest edges, meadows, river banks.
+	var shrub_attempts: int = int(160.0 * density)
+	for _i in range(shrub_attempts):
+		var lx: float = rng.randf() * TerrainParams.CHUNK_SIZE
+		var lz: float = rng.randf() * TerrainParams.CHUNK_SIZE
+		var gi: int = clampi(int(lx / spacing), 0, res - 1)
+		var gj: int = clampi(int(lz / spacing), 0, res - 1)
+		var hi: int = (gj + 1) * n + (gi + 1)
+		var h: float = heights[hi]
+		if h < TerrainParams.SEA_LEVEL + 1.0 or h > 130.0:
+			continue
+		var dhx: float = heights[hi + 2] - heights[hi - 2]
+		var dhz: float = heights[hi + 2 * n] - heights[hi - 2 * n]
+		var slope: float = sqrt(dhx * dhx + dhz * dhz) / (4.0 * spacing)
+		if slope > 0.5:
+			continue
+		var wx: float = origin_x + lx
+		var wz: float = origin_z + lz
+		var cover: Vector4 = ground_cover(wx, wz, h, slope)
+		if rng.randf() > cover.z * 0.75 + 0.05:
+			continue
+		var s: float = rng.randf_range(0.55, 1.5)
+		var basis := Basis()
+		basis = basis.rotated(Vector3.UP, rng.randf() * TAU)
+		basis = basis.scaled(Vector3(s, s * rng.randf_range(0.8, 1.25), s))
+		shrubs.append({"transform": Transform3D(basis, Vector3(wx, h - 0.12, wz))})
+
+	# ── Rocks: prefer steeper, higher, rockier ground.
 	var rock_attempts: int = int(34.0 * density)
 	for _i in range(rock_attempts):
 		var lx: float = rng.randf() * TerrainParams.CHUNK_SIZE
@@ -319,17 +384,18 @@ func _scatter_props(cx: int, cz: int, heights: PackedFloat32Array, res: int,
 		var basis := Basis()
 		basis = basis.rotated(Vector3.UP, rng.randf() * TAU)
 		basis = basis.scaled(Vector3(s * rng.randf_range(0.8, 1.4), s * rng.randf_range(0.5, 1.0), s * rng.randf_range(0.8, 1.4)))
-		rocks.append({
-			"transform": Transform3D(basis, Vector3(wx, h - s * 0.35, wz)),
-			"color": Color(1, 1, 1).lerp(Color(0.82, 0.80, 0.76), rng.randf()),
-		})
+		rocks.append({"transform": Transform3D(basis, Vector3(wx, h - s * 0.35, wz))})
 
-	return {"trees": trees, "rocks": rocks}
+	return {"trees": trees, "shrubs": shrubs, "rocks": rocks}
 
 
-func _tree_tint(rng: RandomNumberGenerator, h: float) -> Color:
-	# Cooler, darker greens in the lowlands; drier olive tones higher up.
-	var t: float = clampf((h - TerrainParams.SEA_LEVEL) / 130.0, 0.0, 1.0)
-	var low := Color(0.16, 0.34, 0.16).lerp(Color(0.26, 0.45, 0.20), rng.randf())
-	var high := Color(0.36, 0.42, 0.22).lerp(Color(0.46, 0.44, 0.26), rng.randf())
-	return low.lerp(high, t)
+## Conifers take over on high, moist ground; birch likes the mid slopes;
+## broadleaf trees fill the lowland forests.
+func _pick_species(rng: RandomNumberGenerator, h: float, moist: float) -> int:
+	var alt: float = clampf((h - TerrainParams.SEA_LEVEL) / 140.0, 0.0, 1.0)
+	var conifer: float = clampf(alt * 1.7 + (moist - 0.5) * 0.5, 0.0, 1.0)
+	if rng.randf() < conifer * 0.9:
+		return 1  # PropLibrary.SPECIES_CONIFER
+	if rng.randf() < 0.16 + (1.0 - alt) * 0.12:
+		return 2  # PropLibrary.SPECIES_BIRCH
+	return 0      # PropLibrary.SPECIES_BROADLEAF

@@ -68,6 +68,21 @@ func _init() -> void:
 	print("river coverage : %5.1f %%" % (float(river_points) / total * 100.0))
 	print("NaN heights    : %d" % nan_count)
 
+	# Ground cover, sampled on the same grid.
+	var cover_sum := Vector4.ZERO
+	var cover_n := 0
+	for j in range(0, SAMPLES, 4):
+		for i in range(0, SAMPLES, 4):
+			var x := (float(i) / float(SAMPLES - 1) - 0.5) * EXTENT
+			var z := (float(j) / float(SAMPLES - 1) - 0.5) * EXTENT
+			var h := gen.sample_height(x, z)
+			var slope := 1.0 - clampf(gen.sample_normal(x, z).y, 0.0, 1.0)
+			cover_sum += gen.ground_cover(x, z, h, slope * 1.4)
+			cover_n += 1
+	cover_sum /= maxf(float(cover_n), 1.0)
+	print("── Ground cover (mean weight) ─────────────────")
+	print("grass %.2f  flowers %.2f  shrubs %.2f  herbs %.2f" % [cover_sum.x, cover_sum.y, cover_sum.z, cover_sum.w])
+
 	# Chunk integrity.
 	var data: Dictionary = gen.build_chunk_data(0, 0)
 	var verts: PackedVector3Array = data["verts"]
@@ -78,6 +93,7 @@ func _init() -> void:
 	print("vertices       : %d (expected %d)" % [verts.size(), expected])
 	print("indices        : %d (expected %d)" % [indices.size(), (params.resolution - 1) * (params.resolution - 1) * 6])
 	print("trees          : %d" % (data["trees"] as Array).size())
+	print("shrubs         : %d" % (data["shrubs"] as Array).size())
 	print("rocks          : %d" % (data["rocks"] as Array).size())
 	var bad_normals := 0
 	for n in normals:
