@@ -314,7 +314,21 @@ func is_high_end() -> bool:
 	return _quality >= Quality.HIGH
 
 func is_mobile_device() -> bool:
-	return OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+	# OS.has_feature("mobile") is false inside a browser, so a phone running the
+	# web build would otherwise be treated as a desktop: no on-screen controls,
+	# and the High quality tier on a device that cannot afford it.
+	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		return true
+	if DisplayServer.is_touchscreen_available():
+		return true
+	# Last resort for any other touch browser: ask the page directly.
+	if Engine.has_singleton("JavaScriptBridge"):
+		var jb: Object = Engine.get_singleton("JavaScriptBridge")
+		if jb != null:
+			var touch: Variant = jb.call("eval", "(navigator.maxTouchPoints||0)>0")
+			if touch is bool and bool(touch):
+				return true
+	return false
 
 func quality_name() -> String:
 	return String(tier()["name"])
