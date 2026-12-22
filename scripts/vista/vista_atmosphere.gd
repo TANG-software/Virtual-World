@@ -26,6 +26,10 @@ var fog_material: FogMaterial
 
 var time_of_day: float = 8.6          ## hours, 0..24
 var _cloud_offset := Vector2.ZERO
+## The web build runs on the Compatibility renderer, which has no SSAO, SSIL,
+## SSR or volumetric fog. Without those, the same ambient level reads flat and
+## washed out, so the exposure is pulled down and the contrast pushed up.
+var _compat := false
 var base_height: float = 0.0          ## altitude the fog sits on
 var _mist: Array[MeshInstance3D] = []
 var _seed_phase: float = 1.7
@@ -33,6 +37,7 @@ var _mist_material: ShaderMaterial
 var _camera: Camera3D
 
 func _ready() -> void:
+	_compat = OS.has_feature("web")
 	_build_environment()
 	_build_lights()
 	_build_mist()
@@ -82,8 +87,8 @@ func _build_environment() -> void:
 
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.04
-	env.adjustment_saturation = 1.06
+	env.adjustment_contrast = 1.04 if not _compat else 1.18
+	env.adjustment_saturation = 1.06 if not _compat else 1.12
 
 	env.ssao_enabled = true
 	env.ssao_radius = 1.4
@@ -181,7 +186,7 @@ func _build_mist() -> void:
 	tex.noise = nz
 	_mist_material.set_shader_parameter("mist_tex", tex)
 
-	var alphas := [0.55, 0.34, 0.18]
+	var alphas := [0.16, 0.11, 0.07]
 	var scales := [0.012, 0.006, 0.003]
 	for i in range(3):
 		var plane := PlaneMesh.new()
@@ -294,10 +299,10 @@ func _update_sun() -> void:
 		var mdir: Vector3 = -dir
 		moon.transform = Transform3D(Basis.looking_at(-mdir, Vector3.UP), Vector3.ZERO)
 
-	env.ambient_light_energy = lerpf(0.30, 0.95, day)
+	env.ambient_light_energy = lerpf(0.30, 0.95 if not _compat else 0.52, day)
 	env.fog_light_color = Color(0.42, 0.50, 0.62).lerp(Color(0.72, 0.79, 0.88), day)
 	env.fog_sun_scatter = lerpf(0.05, 0.24, day)
-	env.tonemap_exposure = lerpf(1.55, 0.95, day)
+	env.tonemap_exposure = lerpf(1.55, 0.95 if not _compat else 0.78, day)
 
 	sky_material.set_shader_parameter("sun_dir", dir)
 	sky_material.set_shader_parameter("sun_color", sun.light_color)

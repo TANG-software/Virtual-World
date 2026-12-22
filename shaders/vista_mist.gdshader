@@ -28,8 +28,15 @@ void fragment() {
 
 	float d = distance(w_pos, cam_pos);
 	float far_fade = 1.0 - smoothstep(180.0, 950.0, d);
-	float near_fade = smoothstep(6.0, 55.0, d);
+	float near_fade = smoothstep(8.0, 70.0, d);
+
+	// A mist sheet is a fog *layer*. Seen from inside or from underneath it is a
+	// white curtain over the whole view, which is what happens if you simply
+	// alpha it everywhere. So it only reaches full strength once the camera is
+	// well above it; at eye level it drops to a faint haze.
+	float above = smoothstep(6.0, 34.0, cam_pos.y - w_pos.y);
+	float vfade = 0.22 + 0.78 * above;
 
 	ALBEDO = mist_color;
-	ALPHA = clamp(m * layer_alpha * far_fade * near_fade * mist_alpha, 0.0, 1.0);
+	ALPHA = clamp(m * layer_alpha * vfade * far_fade * near_fade * mist_alpha, 0.0, 1.0);
 }
