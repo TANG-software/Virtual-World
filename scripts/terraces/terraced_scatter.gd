@@ -33,6 +33,7 @@ var shrub_mesh: ArrayMesh
 var pine_mesh: ArrayMesh
 var broadleaf_mesh: ArrayMesh
 var rock_mesh: ArrayMesh
+var log_mesh: ArrayMesh
 
 var grass_mat: ShaderMaterial
 var reed_mat: ShaderMaterial
@@ -59,6 +60,7 @@ func setup(p_field: TerracedField) -> void:
 	pine_mesh = _make_pine_mesh()
 	broadleaf_mesh = _make_broadleaf_mesh()
 	rock_mesh = _make_rock_mesh()
+	log_mesh = _make_log_mesh()
 
 	_build_materials()
 	if not TS.has_listener(_apply_settings):
@@ -116,6 +118,7 @@ func build_chunk(coord: Vector2i, heights: PackedFloat32Array, grid_n: int,
 	_spawn_shrubs(ctx)
 	_spawn_trees(ctx)
 	_spawn_rocks(ctx)
+	_spawn_logs(ctx)
 	return result
 
 
@@ -296,6 +299,24 @@ func _spawn_shrubs(ctx: Dictionary) -> void:
 	_emit(ctx, "Shrubs", shrub_mesh, transforms, customs, null,
 		GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 6.0)
 
+	# About a third of the shrubs carry a few flowers on the crown, so the
+	# thickets read as flowering shrubs rather than green lumps.
+	var bloom_t: Array[Transform3D] = []
+	var bloom_c: Array[Color] = []
+	for i in range(transforms.size()):
+		if rng.randf() > 0.34:
+			continue
+		var base := transforms[i].origin
+		var crown := base.y + 0.42
+		for b in range(3):
+			var ang := rng.randf() * TAU
+			var off := Vector3(cos(ang), 0.0, sin(ang)) * rng.randf_range(0.06, 0.34)
+			var sb := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(1.15, 1.15, 1.15))
+			bloom_t.append(Transform3D(sb, Vector3(base.x + off.x, crown, base.z + off.z)))
+			bloom_c.append(Color(rng.randf(), rng.randf(), 0.0, 1.0))
+	_emit(ctx, "ShrubFlowers", flower_mesh, bloom_t, bloom_c, flower_mat,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 2.0)
+
 
 func _spawn_trees(ctx: Dictionary) -> void:
 	var target: int = int(_preset.get("trees_per_chunk", 60))
@@ -374,6 +395,39 @@ func _spawn_rocks(ctx: Dictionary) -> void:
 
 	_emit(ctx, "Rocks", rock_mesh, transforms, customs, rock_mat,
 		GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 6.0)
+
+
+## Fallen trunks in the clearings: a handful per chunk, half-sunk, so the forest
+## floor has scale and a place for moss.
+func _spawn_logs(ctx: Dictionary) -> void:
+	var target: int = int(_preset.get("logs_per_chunk", 2))
+	if target <= 0:
+		return
+	var transforms: Array[Transform3D] = []
+	var customs: Array[Color] = []
+	var rng: RandomNumberGenerator = ctx.rng
+
+	for i in range(target * 8):
+		if transforms.size() >= target:
+			break
+		var x: float = ctx.ox + rng.randf() * ctx.size
+		var z: float = ctx.oz + rng.randf() * ctx.size
+		var sample := _sample_grid(ctx.heights, ctx.grid_n, ctx.step, ctx.ox, ctx.oz, x, z)
+		var h: float = sample.x
+		if sample.y > 0.22 or h < 12.0 or h > 280.0:
+			continue
+		if _is_wet(x, z, h):
+			continue
+		var s := 0.7 + rng.randf() * 0.8
+		var basis := Basis(Vector3.UP, rng.randf() * TAU) \
+			* Basis(Vector3.RIGHT, PI * 0.5 + rng.randf_range(-0.10, 0.10)) \
+			* Basis(Vector3.FORWARD, rng.randf_range(-0.12, 0.12))
+		basis = basis.scaled(Vector3(s, s, s))
+		transforms.append(Transform3D(basis, Vector3(x, h + 0.13 * s, z)))
+		customs.append(Color(rng.randf(), 0.0, 0.0, 1.0))
+
+	_emit(ctx, "Logs", log_mesh, transforms, customs, null,
+		GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 4.0)
 
 
 # ---------------------------------------------------------------------------
@@ -527,6 +581,8 @@ func _build_materials() -> void:
 		broadleaf_mesh.surface_set_material(1, foliage_mat)
 	if shrub_mesh != null:
 		shrub_mesh.surface_set_material(0, foliage_mat)
+	if log_mesh != null:
+		log_mesh.surface_set_material(0, bark_mat)
 
 
 func _noise_texture(p_seed: int, freq: float, octaves: int) -> NoiseTexture2D:
@@ -855,6 +911,22 @@ func _make_lily_mesh() -> ArrayMesh:
 		st.add_vertex(p1)
 		st.add_vertex(m1)
 	st.generate_normals()
+	return st.commit()
+
+
+func _make_log_mesh() -> ArrayMesh:
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.10
+	trunk.bottom_radius = 0.21
+	trunk.height = 2.4
+	trunk.radial_segments = 6
+	trunk.rings = 2
+	trunk.cap_top = true
+	trunk.cap_bottom = true
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.append_from(_jittered(trunk, 0.10, 1.0, 41), 0, Transform3D(Basis(), Vector3(0.0, 0.0, 0.0)))
 	return st.commit()
 
 

@@ -107,6 +107,8 @@ Everything is generated in code — no models, no textures, no billboard sheets.
 | Boulders | jittered sphere, 126 tris | moss on upward faces |
 | Reeds | 5 tall blades + a brown seed head, 14 tris | planted along riverbanks, lake and pond shores |
 | Lily pads | notched flat disc, 78 tris | floating on open water only |
+| Fallen logs | tapered trunk lying on the ground, 24 tris | a couple per chunk, half-sunk, moss takes them |
+| Shrub flowers | the flower mesh, 3 per blooming shrub | about a third of the shrubs bloom |
 
 Placement rules per chunk: slope and altitude limits per species, a shared
 patch-noise mask so plants grow in stands rather than uniformly, and a carve-field
@@ -134,6 +136,7 @@ Density comes from the quality preset (`grass_per_chunk`, `flowers_per_chunk`,
 | Rocks | 24 | 36 | 52 | 70 |
 | Reeds | 60 | 110 | 180 | 240 |
 | Lily pads | 8 | 14 | 24 | 34 |
+| Logs | 0 | 1 | 2 | 3 |
 
 A full chunk of vegetation is ~50 000 triangles at High. Vegetation is built in
 its own queue, one chunk per budget window, so a chunk never pays for its terrain
