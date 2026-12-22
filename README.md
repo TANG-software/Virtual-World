@@ -206,3 +206,33 @@ world, and the open decision about consolidating the two.
 4.3 — it fails to parse, and inside an autoload that silently takes the entire game
 down. Use `ProjectSettings.get_setting("rendering/renderer/rendering_method")`.
 This was fixed in `scripts/autoload/game_settings.gd`.
+
+---
+
+## Third world implementation (agent 3) — "Terraces"
+
+A third agent added a third complete world instead of rewriting A or B, in
+`scenes/terraced_world.tscn` + `scripts/terraces/` + `shaders/terraced_*.gdshader`.
+
+```bash
+godot --path . scenes/terraced_world.tscn                                 # play it
+godot --headless --path . --script res://tools/terraced_diagnose.gd       # stats + preview PNG
+```
+
+| | World C — Terraces |
+| --- | --- |
+| Terrain | `terraced_field.gd` — plains + ridged ranges + terraced plateaus, then a 640² carve field for rivers and lakes; `terraced_terrain.gd` — 250 m chunks, 4 LOD levels, per-frame build budget, exact trimesh colliders |
+| Water | `terraced_water.gd` — ribbons that follow the carved channels, irregular lake discs (same shoreline function as the carve) |
+| Vegetation | `terraced_scatter.gd` — grass, conifers, broadleaf trees and boulders per chunk, MultiMesh, wind in the shaders |
+| Sky / fog | `terraced_atmosphere.gd` — height fog + volumetric `FogVolume` with `height_falloff` + sky-matched tint, cloud deck, day cycle |
+| Player | `terraced_player.gd` — third/first person, keyboard, gamepad and touch |
+| Settings | `terraced_settings.gd` — static class `TS` (no autoload), four presets, `user://terraced_world.cfg`, listener list instead of a signal |
+| UI | `scripts/terraces/ui/` — touch stick, settings panel, title screen, HUD |
+| Shaders | `terraced_terrain`, `terraced_water`, `terraced_grass`, `terraced_foliage`, `terraced_rock`, `terraced_clouds` |
+| Docs | `docs/terraced_world.md` |
+
+It is fully isolated: no autoload, no shared file, and every InputMap action is
+prefixed `terraced_`, so Worlds A and B are untouched (both re-verified headless
+after it was added). Options that matter for mobile are all in the settings panel:
+quality preset, animations on/off, on-screen controls on/off, fog density, camera
+mode, sensitivity, day-cycle speed and volume.

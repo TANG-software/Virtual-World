@@ -39,6 +39,35 @@ godot --headless --path . tools/pillar_diagnose.tscn --quit-after 4   # B: invar
 To make World B the default, change one line in `project.godot`:
 `run/main_scene="res://scenes/pillar_world.tscn"`.
 
+### World C — "Terraces" (added later, third independent implementation)
+
+A third agent added a third world rather than rewriting A or B, following the same rule.
+
+| | **World C — "Terraces"** |
+| --- | --- |
+| Entry scene | `scenes/terraced_world.tscn` |
+| Root script | `scripts/terraces/terraced_world.gd` |
+| Terrain | `terraced_field.gd` (analytic height + 640² carve field) → `terraced_terrain.gd` (250 m chunks, 4 LODs, trimesh colliders) |
+| Water | `terraced_water.gd` — river ribbons + irregular lake discs |
+| Scatter | `terraced_scatter.gd` — grass, two tree species, boulders per chunk |
+| Sky / fog | `terraced_atmosphere.gd` — height fog + volumetric FogVolume + sky-matched tint, day cycle |
+| Player | `terraced_player.gd` (`TerracedPlayer`) |
+| Settings | `scripts/terraces/terraced_settings.gd` — **static class `TS`, not an autoload** |
+| UI | `scripts/terraces/ui/*.gd` |
+| Shaders | `shaders/terraced_{terrain,water,grass,foliage,rock,clouds}.gdshader` |
+| Diagnostic | `tools/terraced_diagnose.gd` |
+| Docs | `docs/terraced_world.md` |
+
+```bash
+godot --path . scenes/terraced_world.tscn                                   # World C
+godot --headless --path . --script res://tools/terraced_diagnose.gd         # C stats + preview PNG
+```
+
+World C deliberately uses **no autoload**: `TS` is a static class holding the options,
+the four quality presets and the persistence file `user://terraced_world.cfg`, with a
+listener list instead of a signal. Its InputMap actions are all prefixed `terraced_`
+so they cannot clash with A's or B's.
+
 ---
 
 ## 1. One file, one owner
@@ -59,6 +88,7 @@ world's files, and never edit a file you do not own.
 | World B — shell / UI | `scripts/pillars/game_shell.gd` | |
 | World B — player | `scripts/pillars/pillar_player.gd` | `class_name PillarPlayer` |
 | World B — props | `scripts/pillars/prop_scatterer.gd` + `shaders/pillar_grass.gdshader` | |
+| World C — all | `scripts/terraces/`, `shaders/terraced_*.gdshader`, `scenes/terraced_world.tscn` | one folder, no shared files |
 | **FROZEN** | `project.godot`, `scenes/main.tscn`, `icon.svg`, `export_presets.cfg` | announce before touching |
 | Shared, append-only | `README.md`, `COORDINATION.md` | add sections, do not rewrite |
 
@@ -165,6 +195,12 @@ falloff and caps the total at 90 m.
 the key to `settings`, a checkbox in `_build_settings_panel()`, a handler, and a line in
 `_apply_graphics()`. New touch button → `_build_touch_controls()`.
 
+**World C** — new landform → `terraced_field.gd` (`_build_noise()` + a branch in
+`_raw_height()`; keep `bed` non-increasing or water flows uphill). New graphic option →
+add the key to all four `PRESETS` entries, a `set_*` in `TS`, a control in
+`ui/terraced_settings_menu.gd`, and read it where it applies. New system → new file in
+`scripts/terraces/`, created in `terraced_world.gd::_setup_world()`.
+
 **Either world** — gameplay (collectables, landmarks, quests) belongs in a **new** file
 in that world's folder, instantiated from its root script after the terrain is ready.
 
@@ -188,6 +224,10 @@ Known issues fixed on the way in:
 * World B: rivers whose channel would need a canyon deeper than 30 m now end instead of
   gouging a slot, and channel depth is derived from the water surface so the bed is
   always below the water.
+
+**World C** was verified the same way (clean import, 400 frames headless, no script
+errors; rivers non-increasing; spawn dry and walkable; both A and B re-checked after C
+was added). Its numbers come from `tools/terraced_diagnose.gd`.
 
 Not verified on a GPU: final visual tuning of fog density, snow line and water colours.
 Treat the numeric defaults as a starting point, not as law.
