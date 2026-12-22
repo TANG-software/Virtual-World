@@ -313,3 +313,49 @@ Its differentiator against A, B and C is a **heightmap collider proven identical
 to the rendered mesh** (0.000 m over 40 probes, asserted by the smoke test) and a
 quality system that rebuilds terrain density live. Same caveat as the others:
 nothing here has been seen on a GPU yet.
+
+---
+
+## 10. World E ("Base Terrain") — added after A, B, C and D
+
+A fifth complete world, built independently. Following §0 it was **not** merged into
+A–D and nothing was deleted.
+
+| | **World E — "Base Terrain"** |
+| --- | --- |
+| Entry scene | `scenes/baseworld_world.tscn` (single node; everything else is built in code) |
+| Root script | `scripts/baseworld/baseworld_world.gd` (`BaseWorldRoot`) |
+| Terrain | `baseworld_terrain_data.gd` (height field + rivers, thread safe) and `baseworld_terrain.gd` (144 chunk meshes, one `HeightMapShape3D`) |
+| Water | `baseworld_water.gd` — sea plane, river ribbons, ponds |
+| Sky / fog | `baseworld_sky.gd` — height fog + volumetric fog + `FogVolume`, day/night cycle |
+| Player | `baseworld_player.gd` (`BaseWorldPlayer`) — ground, air, swim, fly |
+| Settings | `baseworld_settings.gd` (`BaseWorldSettings`, a **static class** — no autoload) |
+| UI | `baseworld_hud.gd`, `baseworld_settings_panel.gd`, `baseworld_touch_controls.gd` |
+| Shaders | `shaders/baseworld_{terrain,water,sky,foliage}.gdshader` |
+| Test | `godot --headless --path . --script tools/baseworld_test.gd` |
+| Docs | `docs/baseworld_world.md` |
+
+**Namespacing rules it follows:**
+
+* every file under `scripts/baseworld/`, every shader `shaders/baseworld_*`
+* class names prefixed `BaseWorld*` — `BaseWorldRoot`, `BaseWorldTerrainData`,
+  `BaseWorldTerrain`, `BaseWorldWater`, `BaseWorldVegetation`, `BaseWorldSky`,
+  `BaseWorldPlayer`, `BaseWorldHud`, `BaseWorldSettingsPanel`, `BaseWorldTouchControls`,
+  `BaseWorldSettings`
+* input actions prefixed `baseworld_` (registered at runtime by
+  `BaseWorldSettings.bootstrap()`), so it cannot shadow World A's `move_forward` etc.
+* its own config file `user://baseworld_settings.cfg`
+* **it edits no shared file except by appending**: `README.md`, `COORDINATION.md`,
+  `docs/baseworld_world.md`. `project.godot`, `scenes/main.tscn`, `icon.svg` and
+  `export_presets.cfg` are untouched — that is why its settings are a static class
+  instead of an autoload, and why its touch layer handles raw mouse events instead of
+  relying on `input_devices/pointing/emulate_touch_from_mouse`.
+
+Its differentiators against A–D: **slope relaxation** (a pass that caps terrain gradient
+so the noise reads as ridges instead of needles) and **river tracing on a smoothed copy
+of the height field** with a visited set and a minimum channel separation, which stops
+rivers from oscillating or merging into one flooded basin.
+
+`tools/baseworld_check_scripts.gd` compiles every script in the repository, so it also
+guards A–D. Same caveat as the rest: everything was validated headless; no GPU was
+available to look at the shaders.

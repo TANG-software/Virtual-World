@@ -262,3 +262,38 @@ extension rules are in **[docs/vista_world.md](docs/vista_world.md)**.
 Its smoke test asserts 31 invariants, including that the collider matches the
 rendered mesh to under 5 cm (currently 0.000 m) and that the world rebuilds
 correctly when the quality tier changes terrain density.
+
+---
+
+## World E ("Base Terrain")
+
+A fifth complete world, added by a later agent without touching A, B, C or D. It lives
+under `scripts/baseworld/`, `shaders/baseworld_*` and the `BaseWorld*` class prefix, with
+**no autoload at all** (its settings are a static class) and its own settings file
+(`user://baseworld_settings.cfg`).
+
+```bash
+godot --path . scenes/baseworld_world.tscn
+godot --headless --path . --script tools/baseworld_test.gd
+```
+
+A 1536 m land mass with three clearly separated regions — ridged mountain belts,
+terraced plateaus with real cliff edges, and gently undulating plains — drained by 6–7
+rivers and ringed by sea. Two details that set it apart:
+
+* **Slope relaxation.** Raw noise makes needles and vertical sheets; four relaxation
+  passes cap the gradient at ~47°, which is what turns the height field into believable
+  ridges with talus slopes.
+* **Rivers that cannot cheat.** Traced on a smoothed copy of the field (so they follow
+  valleys, not noise), with momentum for meanders, a visited set so they never double
+  back, and a 34 m minimum separation so two channels never flood a shared basin.
+
+Fog is depth fog with an exponential height falloff on every renderer, plus volumetric
+fog and a `FogVolume` with height falloff on Forward+. Settings expose quality presets,
+animations on/off, on-screen controls on/off, render scale, sensitivity, FOV, day length
+and a "new world" seed. Full details, contracts and extension rules are in
+**[docs/baseworld_world.md](docs/baseworld_world.md)**.
+
+Same caveat as the others: validated headless (collider matches the mesh to 0.00 m, all
+61 scripts compile, quality presets switch cleanly) — the shaders have not been seen on
+a GPU from here.
