@@ -297,3 +297,49 @@ and a "new world" seed. Full details, contracts and extension rules are in
 Same caveat as the others: validated headless (collider matches the mesh to 0.00 m, all
 61 scripts compile, quality presets switch cleanly) — the shaders have not been seen on
 a GPU from here.
+
+
+## World F ("Highland")
+
+A sixth complete world, added without touching A–E. It lives under `scripts/highland/`,
+`shaders/highland_*` and the `Highland*` class prefix, with two namespaced autoloads
+(`HighlandConfig`, `HighlandClock`) that stay inert until this world launches.
+
+```bash
+godot --path . scenes/highland_world.tscn
+godot --headless --path . --script tools/highland_selftest.gd
+```
+
+A 4 km island with ridged mountain ranges, mesas terraced into dead-flat 30 m benches,
+plains, an ocean, and 18 rivers that carve canyons where they cross a plateau. Three
+details set it apart:
+
+* **Two height fields.** The generator returns a *surface* (terraced, what you see) and a
+  *drainage* (the same land with the benches smoothed away, used only for rivers).
+  Carving the drainage level back into the terraced surface is what produces canyons.
+* **Rivers that cannot dead-end.** Blur → priority-flood depression filling → descent.
+  The flood guarantees a downhill path to the sea from every cell, so no river can stop
+  in a meadow. Measured: 18 rivers, ~30 km, median 1 609 m, longest 3 070 m, all 18 reach
+  the sea, zero uphill steps — asserted by the self-test.
+* **Fog with no depth texture.** Water stores per-vertex depth at build time, so the
+  shallow-to-deep ramp and shoreline foam work identically on Forward+ and Mobile.
+
+Full details, contracts and the autoload rule: **[docs/highland_world.md](docs/highland_world.md)**.
+
+Same caveat as the others: validated headless (self-test passes, boots end to end, all
+four quality tiers cycle, and A–E still boot with zero script errors) — never seen on a
+GPU from here.
+
+---
+
+## Picking a world
+
+All six are reachable from one screen:
+
+```bash
+godot --path . scenes/world_select.tscn
+```
+
+or set `run/main_scene="res://scenes/world_select.tscn"` in `project.godot` to make it
+the thing that opens on F5. Each world keeps its own settings and its own entry scene;
+none of them was overwritten to build another.

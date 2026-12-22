@@ -19,6 +19,8 @@ boot_splash/show_image=false
 
 GameSettings="*res://scripts/autoload/game_settings.gd"
 VistaSettings="*res://scripts/vista/vista_settings.gd"
+HighlandConfig="*res://scripts/highland/autoload/highland_config.gd"
+HighlandClock="*res://scripts/highland/autoload/highland_clock.gd"
 
 [display]
 

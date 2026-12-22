@@ -359,3 +359,53 @@ rivers from oscillating or merging into one flooded basin.
 `tools/baseworld_check_scripts.gd` compiles every script in the repository, so it also
 guards A–D. Same caveat as the rest: everything was validated headless; no GPU was
 available to look at the shaders.
+
+### World F — "Highland" (added later, sixth independent implementation)
+
+| | **World F — "Highland"** |
+| --- | --- |
+| Entry scene | `scenes/highland_world.tscn` |
+| Root script | `scripts/highland/highland_main.gd` |
+| Terrain | `highland_terrain_generator.gd` (surface + drainage fields) → `highland_terrain_chunk.gd` (64 × 512 m, 4 LODs, skirt seams) |
+| Rivers | priority-flood depression filling + steepest descent; 18 rivers, all reaching the sea |
+| Water | `highland_water_surface.gd` — ocean + river ribbons, depth baked per vertex (no depth texture, so it works on Mobile) |
+| Sky / fog | `highland_atmosphere.gd` — custom sky shader + Environment height fog + volumetric fog + horizon haze band |
+| Player | `highland_player.gd` (`HighlandPlayer`), `highland_camera_rig.gd`, `highland_touch_controls.gd` |
+| Settings | `scripts/highland/autoload/highland_config.gd` — autoload `HighlandConfig` (**inert until `activate()`**) |
+| Shaders | `shaders/highland_{terrain,water,sky,foliage}.gdshader` |
+| Diagnostic | `tools/highland_selftest.gd` |
+| Docs | `docs/highland_world.md` |
+
+```bash
+godot --path . scenes/highland_world.tscn
+godot --headless --path . --script tools/highland_selftest.gd
+godot --headless --path . scenes/highland_world.tscn --quit-after 9000 -- --boot-check
+```
+
+**Autoload rule for this world (please keep it).** `HighlandConfig` is a global
+autoload because the repository already has two others. It is inert until
+`highland_main.gd` calls `activate()`: it registers no input actions, changes no render
+scale, MSAA or shadow atlas, and touches no audio bus before that. Without the guard,
+opening World A would silently inherit World F's graphics settings. After adding it, A,
+B, C, D and E were re-booted headless and all five still report zero script errors.
+
+All of its InputMap actions are shared with A (they are the unprefixed
+`move_forward`/`jump`/`sprint`/... names), but the guard means they are only registered
+when World F runs, and `InputMap.has_action` prevents it from replacing an existing
+binding.
+
+---
+
+## 9. World selector (added with World F)
+
+`scenes/world_select.tscn` lists every world in this repository and switches between
+them, so the six implementations are one product rather than six branches:
+
+```bash
+godot --path . scenes/world_select.tscn
+```
+
+It is additive — no world's entry scene was changed. Add a new world by appending one
+dictionary to the `WORLDS` table in `scripts/launcher/world_select.gd`; entries whose
+scene file is missing are skipped. To make the selector the F5 default, change one line
+in `project.godot`.
