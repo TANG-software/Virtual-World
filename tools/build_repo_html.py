@@ -1046,7 +1046,255 @@ if (first) openFile(first.p);
 '''
 
 
-def build_html(root: str) -> str:
+
+# --------------------------------------------------------------------------
+# optional: embed a Godot web build so the page can actually play the game
+# --------------------------------------------------------------------------
+
+GAME_CSS = r"""
+.play-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 22px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start;
+}
+.play-btn {
+  font-family: var(--font-mono); font-size: 14px; font-weight: 600; letter-spacing: 1px;
+  text-transform: uppercase; padding: 14px 30px; border-radius: 10px; cursor: pointer;
+  background: var(--gold); color: #10161f; border: 1px solid var(--gold);
+}
+.play-btn:disabled { opacity: .55; cursor: default; }
+.play-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.play-meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+.play-hint { margin: 0; font-size: 13px; color: var(--text-dim); max-width: 70ch; }
+
+#game-shell { position: fixed; inset: 0; z-index: 9999; background: #05080d; }
+#game-shell[hidden] { display: none; }
+#canvas { width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+#status { position: absolute; inset: 0; display: flex; flex-direction: column;
+  justify-content: center; align-items: center; gap: 16px; background: #0b1220;
+  color: #dbe7f3; font-family: var(--font-mono); font-size: 13px; visibility: hidden; }
+#status-progress { width: min(320px, 70vw); height: 6px; }
+#status-notice { max-width: 80vw; text-align: center; white-space: pre-wrap; color: #e0705f; }
+#game-close { position: absolute; top: 12px; right: 12px; z-index: 10000;
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25);
+  background: rgba(10,16,26,.75); color: #fff; font-size: 18px; cursor: pointer; }
+body.vw-playing { overflow: hidden; }
+#rotate-hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+  z-index: 10001; display: none; padding: 8px 16px; border-radius: 999px;
+  background: rgba(10,16,26,.85); border: 1px solid rgba(255,255,255,.2);
+  color: #dbe7f3; font-family: var(--font-mono); font-size: 11px; white-space: nowrap; }
+@media (orientation: portrait) { #rotate-hint { display: block; } }
+"""
+
+GAME_SECTION = r"""
+      <section id="play">
+        <div class="section-label">00 — play it</div>
+        <h2>Play it on this device</h2>
+        <p class="section-note">
+          The whole game is inside this file: the engine, the six worlds, every
+          script. Nothing is downloaded and nothing is uploaded — press start and
+          it runs here, offline, straight from the file you opened.
+        </p>
+        <div class="play-card">
+          <div class="play-meta">
+            <span class="tag tag--gold">WebGL2</span>
+            <span>__GAME_SIZE__ embedded</span>
+            <span>single-threaded build</span>
+          </div>
+          <button id="play-start" class="play-btn" type="button">Start the game</button>
+          <p class="play-hint">
+            Takes 20–40 s to build the island the first time; the bar tells you which
+            stage it is on. On a phone: left thumb walks, drag the right side to look,
+            and the on-screen buttons jump, run, swap camera and open settings.
+            <strong>World F — Highland</strong> is the one with the ponds, flowers,
+            herbs and shrubs.
+          </p>
+        </div>
+      </section>
+
+      <div id="game-shell" hidden>
+        <canvas id="canvas">Your browser does not support the canvas element.</canvas>
+        <div id="status">
+          <progress id="status-progress"></progress>
+          <div id="status-notice"></div>
+        </div>
+        <button id="game-close" type="button" title="Close">&times;</button>
+        <div id="rotate-hint">rotate to landscape for the full view</div>
+      </div>
+"""
+
+
+def _b64_gzip(path: str) -> str:
+    import base64
+    import gzip
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    return base64.b64encode(gzip.compress(raw, 9)).decode("ascii")
+
+
+def build_game_block(game_dir: str) -> tuple[str, str]:
+    """Return (html_to_inject, human_size) for an embedded Godot web build."""
+    import re
+
+    index_html = open(os.path.join(game_dir, "index.html"), encoding="utf-8").read()
+    index_js = open(os.path.join(game_dir, "index.js"), encoding="utf-8").read()
+
+    cfg_match = re.search(r"const GODOT_CONFIG = (\{.*?\});", index_html, re.S)
+    if not cfg_match:
+        raise SystemExit("no GODOT_CONFIG found in %s/index.html" % game_dir)
+    godot_config = cfg_match.group(1)
+
+    # Godot's stock bootstrap gates on Engine.getMissingFeatures() and, when that
+    # is non-empty, tries to register a service worker. On a file:// page that
+    # throws a SecurityError and the game never starts — even though it runs
+    # fine. So drive the engine directly and let startGame() report any real
+    # failure.
+    bootstrap = (
+        "const GODOT_CONFIG = " + godot_config + ";\n"
+        "GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] = false;\n"
+        "const statusEl = document.getElementById('status');\n"
+        "const progEl = document.getElementById('status-progress');\n"
+        "const noticeEl = document.getElementById('status-notice');\n"
+        "statusEl.style.visibility = 'visible';\n"
+        "const engine = new Engine(GODOT_CONFIG);\n"
+        "engine.startGame({\n"
+        "  onProgress: function (current, total) {\n"
+        "    if (current > 0 && total > 0) { progEl.value = current; progEl.max = total; }\n"
+        "    else { progEl.removeAttribute('value'); progEl.removeAttribute('max'); }\n"
+        "  },\n"
+        "}).then(function () { statusEl.style.visibility = 'hidden'; },\n"
+        "        function (err) {\n"
+        "  noticeEl.textContent = String(err && err.message ? err.message : err);\n"
+        "});"
+    )
+
+    # A literal </script> inside inlined JS would close the tag early. Escaping
+    # the slash is a no-op for JS string and regex semantics.
+    index_js = index_js.replace("</script", "<\\/script")
+    bootstrap = bootstrap.replace("</script", "<\\/script")
+
+    wasm_b64 = _b64_gzip(os.path.join(game_dir, "index.wasm"))
+    pck_b64 = _b64_gzip(os.path.join(game_dir, "index.pck"))
+    wk_b64 = _b64_gzip(os.path.join(game_dir, "index.audio.worklet.js"))
+    wkpos_b64 = _b64_gzip(os.path.join(game_dir, "index.audio.position.worklet.js"))
+
+    payload_mb = (len(wasm_b64) + len(pck_b64)) / 1024 / 1024
+
+    launcher = r"""
+(function () {
+  const SRC = { "index.wasm": "vw-wasm", "index.pck": "vw-pck" };
+  const MIME = { "index.wasm": "application/wasm", "index.pck": "application/octet-stream" };
+  const WORKLETS = { "index.audio.worklet.js": "vw-wk", "index.audio.position.worklet.js": "vw-wkpos" };
+  const cache = {};
+
+  function b64ToBytes(id) {
+    const text = document.getElementById(id).textContent.trim();
+    const bin = atob(text);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function inflate(id) {
+    if (cache[id]) return cache[id];
+    if (typeof DecompressionStream === "undefined") {
+      throw new Error("This browser cannot decompress the embedded game data. Needs Chrome 80+, Safari 16.4+ or Firefox 113+.");
+    }
+    const gz = b64ToBytes(id);
+    const stream = new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"));
+    const out = new Uint8Array(await new Response(stream).arrayBuffer());
+    cache[id] = out;
+    return out;
+  }
+
+  // The engine asks for its .wasm and .pck by URL. There is no server here, so
+  // answer those two requests from memory and pass everything else through.
+  const origFetch = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (input, init) {
+    let url = "";
+    try { url = typeof input === "string" ? input : (input && input.url) || String(input); } catch (e) { url = ""; }
+    const name = url.split("#")[0].split("?")[0].split("/").pop();
+    if (SRC[name]) {
+      return inflate(SRC[name]).then(function (buf) {
+        return new Response(buf, {
+          status: 200,
+          headers: { "Content-Type": MIME[name], "Content-Length": String(buf.length) },
+        });
+      });
+    }
+    if (origFetch) return origFetch(input, init);
+    return Promise.reject(new Error("fetch unavailable"));
+  };
+
+  // Audio worklets are loaded by URL too, which a blob: address satisfies.
+  if (window.AudioWorklet && AudioWorklet.prototype.addModule) {
+    const origAdd = AudioWorklet.prototype.addModule;
+    AudioWorklet.prototype.addModule = function (url, options) {
+      const name = String(url).split("/").pop();
+      if (WORKLETS[name]) {
+        const self = this;   // `this` is not the worklet inside the promise
+        return inflate(WORKLETS[name]).then(function (buf) {
+          let binary = "";
+          for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i]);
+          const dataUrl = "data:text/javascript;base64," + btoa(binary);
+          return origAdd.call(self, dataUrl, options).catch(function () {
+            // A file:// page has a null origin, so no module URL it can build is
+            // same-origin. The game runs fine without the audio worklet.
+            console.warn("audio worklet unavailable; continuing silently");
+          });
+        }).catch(function () {
+          console.warn("audio worklet could not be decoded; continuing silently");
+        });
+      }
+      return origAdd.call(this, url, options);
+    };
+  }
+
+  const startBtn = document.getElementById("play-start");
+  const shell = document.getElementById("game-shell");
+  const closeBtn = document.getElementById("game-close");
+  let booted = false;
+
+  closeBtn.addEventListener("click", function () {
+    shell.hidden = true;
+    document.body.classList.remove("vw-playing");
+  });
+
+  startBtn.addEventListener("click", function () {
+    shell.hidden = false;
+    document.body.classList.add("vw-playing");
+    if (booted) return;
+    booted = true;
+    startBtn.disabled = true;
+    startBtn.textContent = "Starting…";
+    try {
+      vwBoot();
+    } catch (err) {
+      const notice = document.getElementById("status-notice");
+      const status = document.getElementById("status");
+      status.style.visibility = "visible";
+      if (notice) notice.textContent = String(err && err.message ? err.message : err);
+    }
+  });
+})();
+"""
+
+    html = f"""
+<script type="text/plain" id="vw-wasm">{wasm_b64}</script>
+<script type="text/plain" id="vw-pck">{pck_b64}</script>
+<script type="text/plain" id="vw-wk">{wk_b64}</script>
+<script type="text/plain" id="vw-wkpos">{wkpos_b64}</script>
+<script>{index_js}</script>
+<script>
+function vwBoot() {{
+{bootstrap}
+}}
+</script>
+<script>{launcher}</script>
+"""
+    return html, f"{payload_mb:.1f} MB"
+
+def build_html(root: str, game_dir: str | None = None) -> str:
     data = collect(root)
     files = data["files"]
     stats = world_stats(files)
@@ -1083,6 +1331,10 @@ def build_html(root: str) -> str:
         if any(f["p"] == candidate for f in files):
             primary = candidate
             break
+
+    game_html, game_size = ("", "")
+    if game_dir:
+        game_html, game_size = build_game_block(game_dir)
 
     payload = {
         "meta": {
@@ -1264,7 +1516,7 @@ def build_html(root: str) -> str:
   </footer>
 </div>
 
-<script id="repo-data" type="application/json">__DATA__</script>
+<script id="repo-data" type="application/json">@@REPO_DATA@@</script>
 <script>__JS__</script>
 </body>
 </html>
@@ -1273,7 +1525,6 @@ def build_html(root: str) -> str:
     out = (
         template.replace("__CSS__", CSS)
         .replace("__JS__", JS)
-        .replace("__DATA__", json_text)
         .replace("__KPIS__", kpis)
         .replace("__WORLDS__", worlds_html)
         .replace("__PILLARS__", pillars_html)
@@ -1285,6 +1536,18 @@ def build_html(root: str) -> str:
         .replace("__LINECOUNT__", f"{data['lines']:,}")
         .replace("__BYTES__", f"{data['bytes'] / 1024:.0f} KB")
     )
+
+    # last, and only last: see the note in the template
+    out = out.replace("@@REPO_DATA@@", json_text)
+
+    if game_html:
+        out = out.replace('</style>', GAME_CSS + "\n</style>", 1)
+        out = out.replace('<a href="#worlds">Six worlds</a>',
+                          '<a href="#play">Play</a>\n      <a href="#worlds">Six worlds</a>', 1)
+        out = out.replace('      <section id="worlds">',
+                          GAME_SECTION.replace("__GAME_SIZE__", game_size) + '\n      <section id="worlds">', 1)
+        head, sep, tail = out.rpartition('</body>')   # only the real closing tag
+        out = head + game_html + "\n" + sep + tail
 
     hidden = data["skipped"]
     if hidden:
@@ -1299,10 +1562,12 @@ def build_html(root: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="docs/repository.html")
+    parser.add_argument("--game-dir", default=None,
+                        help="a Godot web export folder to embed, making the page playable")
     args = parser.parse_args()
 
     root = repo_root()
-    page = build_html(root)
+    page = build_html(root, args.game_dir)
 
     target = os.path.join(root, args.out)
     os.makedirs(os.path.dirname(target) or ".", exist_ok=True)

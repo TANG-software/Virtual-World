@@ -471,3 +471,23 @@ The web export runs on WebGL2 / the Compatibility renderer, so it is lower
 quality than the desktop build and takes 20–40 s to generate the island, with a
 progress bar. Details and the two renderer-specific bugs it exposed are in
 [docs/highland_world.md](docs/highland_world.md#10-the-living-layer-added-after-the-base-terrain).
+
+### One file you can play (mobile too)
+
+`docs/repository.html` can embed a whole Godot web build, so the page that
+documents the repository also runs it — no server, no network, straight from the
+file you opened.
+
+```bash
+python3 tools/build_repo_html.py --out docs/repository-playable.html \
+        --game-dir build/web
+```
+
+How it works: the `.wasm` and `.pck` are gzip-compressed and base64-embedded,
+`window.fetch` is patched to answer the engine's two data requests from memory,
+and the audio-worklet modules are handed over as `data:` URLs. The engine is
+booted by a ~15-line bootstrap instead of Godot's stock one, because that one
+gates on `Engine.getMissingFeatures()` and then tries to register a service
+worker — which throws on a `file://` page and silently never starts the game.
+
+Landscape is the intended orientation; portrait shows a rotate hint.
