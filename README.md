@@ -322,6 +322,13 @@ rivers and ringed by sea. Two details that set it apart:
 * **Rivers that cannot cheat.** Traced on a smoothed copy of the field (so they follow
   valleys, not noise), with momentum for meanders, a visited set so they never double
   back, and a 34 m minimum separation so two channels never flood a shared basin.
+* **Flora that is actually grown.** Grass clumps, meadow flowers, herbs, flowering
+  shrubs, reeds on the wet margins, three tree species (broadleaf, birch, conifer) split
+  by altitude and moisture, and boulders — all generated as geometry with baked vertex
+  colour ramps, about 76 000 instances in a 1536 m world at High, each verified to stand
+  on the ground and out of the water.
+* **Ponds.** Hollows are found, scooped into bowls with a flat floor and given a water
+  surface taken from the bed that actually exists, so the water never cuts into a bank.
 
 Fog is depth fog with an exponential height falloff on every renderer, plus volumetric
 fog and a `FogVolume` with height falloff on Forward+. Settings expose quality presets,

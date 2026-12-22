@@ -133,7 +133,9 @@ func _finish_world(generated: BaseWorldTerrainData) -> void:
 	await get_tree().process_frame
 
 	if vegetation != null:
+		vegetation.build_progress.connect(_on_vegetation_progress)
 		await vegetation.build_async(data)
+		vegetation.build_progress.disconnect(_on_vegetation_progress)
 
 	await get_tree().process_frame
 
@@ -159,6 +161,11 @@ func _finish_world(generated: BaseWorldTerrainData) -> void:
 func _on_terrain_progress(fraction: float, label: String) -> void:
 	if hud != null:
 		hud.set_loading(true, label, 0.15 + fraction * 0.6)
+
+
+func _on_vegetation_progress(fraction: float, label: String) -> void:
+	if hud != null:
+		hud.set_loading(true, label, 0.88 + fraction * 0.11)
 
 
 func _controls_hint() -> String:

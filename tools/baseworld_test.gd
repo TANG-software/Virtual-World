@@ -10,7 +10,10 @@ var _game: Node
 var _frames := 0
 
 
+var _t0 := 0
+
 func _initialize() -> void:
+	_t0 = Time.get_ticks_msec()
 	var scene: PackedScene = load("res://scenes/baseworld_world.tscn")
 	_game = scene.instantiate()
 	root.add_child(_game)
@@ -35,8 +38,8 @@ func _run_checks() -> void:
 	var failures := 0
 	var terrain = _game.terrain
 	var data = _game.data
-	print("world ready after %d frames" % _frames)
-	print("height range %.1f .. %.1f m, rivers %d" % [data.min_height, data.max_height, data.rivers.size()])
+	print("world ready after %d frames, %.1f s wall clock" % [_frames, (Time.get_ticks_msec() - _t0) / 1000.0])
+	print("seed=%d  height range %.1f .. %.1f m, rivers %d" % [data.seed_value, data.min_height, data.max_height, data.rivers.size()])
 
 	# 1. chunks
 	var chunk_root: Node = terrain.get_node_or_null("Chunks")
@@ -102,21 +105,67 @@ func _run_checks() -> void:
 		print("  FAIL no sea mesh")
 		failures += 1
 
-	# 5. vegetation
+	# 5. ponds
+	print("ponds: %d" % data.ponds.size())
+	if data.ponds.size() < 3:
+		print("  FAIL expected several ponds")
+		failures += 1
+	var pond_root: Node = water.get_node_or_null("Ponds")
+	var pond_meshes: int = pond_root.get_child_count() if pond_root != null else 0
+	print("pond surfaces: %d" % pond_meshes)
+	if pond_meshes != data.ponds.size():
+		print("  FAIL pond surfaces do not match the ponds")
+		failures += 1
+	for p_i in mini(3, data.ponds.size()):
+		var pd: Dictionary = data.ponds[p_i]
+		var c: Vector3 = pd["centre"]
+		var ground: float = data.height_at(c.x, c.z)
+		print("  pond %d: r=%.0f m water=%.1f m bed=%.1f m depth=%.1f m" % [
+			p_i, float(pd["radius"]), float(pd["water_y"]), ground, ground - float(pd["water_y"]) * -1.0
+		])
+		if ground > float(pd["water_y"]):
+			print("  FAIL pond bed is above its water surface")
+			failures += 1
+
+	# 6. vegetation species
 	var veg = _game.vegetation
 	var veg_root: Node = veg.get_node_or_null("Chunks")
 	var veg_count: int = veg_root.get_child_count() if veg_root != null else 0
 	var instances := 0
+	var per_species: Dictionary = {}
 	if veg_root != null:
 		for c in veg_root.get_children():
 			if c is MultiMeshInstance3D:
-				instances += (c as MultiMeshInstance3D).multimesh.instance_count
+				var mmi := c as MultiMeshInstance3D
+				instances += mmi.multimesh.instance_count
+				var species_name: String = mmi.name.split("_")[0]
+				per_species[species_name] = int(per_species.get(species_name, 0)) + mmi.multimesh.instance_count
 	print("vegetation: %d multimeshes, %d instances" % [veg_count, instances])
-	if veg_count == 0:
-		print("  FAIL vegetation is empty")
+	var keys := per_species.keys()
+	keys.sort()
+	for k in keys:
+		print("  %-10s %6d" % [k, per_species[k]])
+	for required in ["grass", "flower", "herb", "shrub", "reed", "broadleaf", "conifer", "birch", "boulder"]:
+		if int(per_species.get(required, 0)) == 0:
+			print("  FAIL no instances of %s" % required)
+			failures += 1
+
+	# 7. every plant stands on the ground and none of them grow in water
+	# (the scatterer records this itself: MultiMesh buffers are not readable on a
+	# headless renderer)
+	var stats: Dictionary = veg.last_scatter_stats
+	print("placement: %d plants, %d off the ground, %d in water, worst offset %.2f m" % [
+		int(stats["instances"]), int(stats["off_ground"]), int(stats["in_water"]),
+		float(stats["max_offset"])
+	])
+	if int(stats["off_ground"]) > 0:
+		print("  FAIL plants are floating or buried")
+		failures += 1
+	if int(stats["in_water"]) > 0:
+		print("  FAIL plants are growing in water")
 		failures += 1
 
-	# 6. settings round trip (static class, so it is loaded by path in tool scripts)
+	# 8. settings round trip (static class, so it is loaded by path in tool scripts)
 	var settings_script = load("res://scripts/baseworld/baseworld_settings.gd")
 	settings_script.bootstrap()
 	settings_script.set_quality(0)

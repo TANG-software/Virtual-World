@@ -35,6 +35,12 @@ Then a **slope relaxation pass** (4 iterations, max 2.15 m per 2 m cell ≈ 47°
 gradient. Raw noise produces needles and vertical sheets; real ground holds a talus
 angle. This is the single change that turns the height field from "spiky" into "ridges".
 
+**Ponds** are found in hollows: a candidate has to sit on flat ground (slope < 0.10),
+be surrounded by ground at least 1.6 m higher, and be clear of the rivers, the sea and
+the other ponds. The bowl is scooped with a Gaussian, the floor is flattened, and the
+water surface is taken from the bed that actually exists rather than from a prediction,
+so the surface can never cut into the bank.
+
 **Rivers** are traced on a two-pass box-blurred copy of the field so they follow valleys
 instead of noise, with momentum so they meander, a visited set so they cannot double
 back, a minimum separation of 34 m so two channels never flood a shared basin, and a
@@ -45,6 +51,35 @@ it. Rivers end in the sea, or in a pond when they die inland.
 **Collision** is one `HeightMapShape3D` scaled by the sample spacing — constant time
 queries, ~2.4 MB, no trimesh cooking. `tools/baseworld_test.gd` raycasts against it and
 asserts it matches the mesh (0.00 m over 6 probes across mountains, plains and coast).
+
+## Flora
+
+Everything that grows is generated from triangles at load time — no textures, no
+imported models (`scripts/baseworld/baseworld_flora_meshes.gd`). Two things make the low
+poly shapes read as real plants: every mesh bakes its own colour ramp into vertex
+colours (dark at the base, sunlit at the tip), and every mesh is deliberately irregular
+(jittered canopy lumps, ragged conifer rims, curved blades).
+
+| Species | Triangles | Where it grows |
+|---|---|---|
+| grass clump | 60 | open ground below the treeline, any slope under 0.38 |
+| flower | 90 | meadows only: open ground, low altitude, drifting patches |
+| herb | 120 | forest edges and clearings |
+| shrub | 190 | the band where meadow meets forest, half of them in bloom |
+| reeds | 80 | the wet margin of ponds, rivers and the shore |
+| broadleaf | 176 | low, warm, deep forest |
+| conifer | 70 | high and cold, above 35 % of the snow line |
+| birch | 180 | mid altitude, damp |
+| boulder | 42 | steep ground and altitude, where nothing else grows |
+
+A 1536 m world at the High preset places about **76 000 plants**: 40 k grass clumps,
+9.7 k flowers, 11.3 k herbs, 4.3 k shrubs, 8.9 k trees, 1.8 k boulders. Placement is
+verified at scatter time — 0 plants off the ground, 0 in water, worst sink 0.18 m.
+
+Wind is in the vertex shader: bend scales with height above the instance origin, so
+trunks stay planted while canopies sway, and per-instance custom data carries the phase,
+the tint and a stiffness value (trees stiff, grass loose). Switching animations off
+freezes the whole flora in one uniform.
 
 ## Rendering
 
@@ -135,9 +170,11 @@ readout, new world (new seed) and reset. Every animation in this world checks
 
 ```bash
 godot --headless --path . --script tools/baseworld_check_scripts.gd   # every script compiles
-godot --headless --path . --script tools/baseworld_test.gd            # boots, checks collision/spawn/water/vegetation
+godot --headless --path . --script tools/baseworld_test.gd            # boots, checks collision/spawn/ponds/flora
 godot --headless --path . --script tools/baseworld_preview.gd -- 777  # top-down hillshaded PNG of a seed
 godot --headless --path . --script tools/baseworld_export.gd -- 777   # height field + rivers to disk
+godot --headless --path . --script tools/baseworld_flora_report.gd    # triangles per plant species
+godot --headless --path . --script tools/baseworld_export_meshes.gd   # plant meshes to OBJ for inspection
 ```
 
 `tools/baseworld_check_scripts.gd` walks the whole project, so it also proves that adding
@@ -153,8 +190,11 @@ World E did not break Worlds A–D.
 * The terrain reads as "one land mass with mountain belts" rather than a planet. Scaling
   the world up means changing `WORLD_SIZE` / `HM_RES` in `baseworld_terrain_data.gd` and
   the chunk count follows automatically.
-* Vegetation scattering costs a second or two on the loading screen at High; it is
-  already spread across frames and density is the first thing to cut for a weak phone.
+* Vegetation scattering is the slowest part of the load (about 2 s of the 4.5 s at
+  High). It is spread across frames and the progress bar follows it; density is the
+  first thing to cut for a weak phone.
+* Grass is instanced, not camera-relative: 115 m visibility keeps it affordable, but a
+  future pass could stream a dense ring around the player for a AAA look.
 
 ## Where the next layer goes
 

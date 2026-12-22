@@ -38,6 +38,10 @@ var wetness := PackedFloat32Array()
 ##               total_length: float }
 var rivers: Array[Dictionary] = []
 
+## Standing water: bowls carved into hollows, each with its own surface height.
+## { centre: Vector3 (y = water level), radius: float, water_y: float, depth: float }
+var ponds: Array[Dictionary] = []
+
 var min_height: float = 0.0
 var max_height: float = 0.0
 
@@ -73,6 +77,7 @@ func generate(p_seed: int = 0) -> void:
 	_relax_slopes()
 	_build_trace_field()
 	_carve_rivers()
+	_carve_ponds()
 	_finalize_stats()
 
 
@@ -257,7 +262,7 @@ func _carve_rivers() -> void:
 					best = Vector2i(xi, zi)
 		candidates.append(best)
 
-	candidates.shuffle()
+	_shuffle(candidates, rng)
 	var wanted := 7
 	var tried := 0
 	for start in candidates:
@@ -352,6 +357,17 @@ func _trace_river(start: Vector2i, rng: RandomNumberGenerator) -> Dictionary:
 		"water": PackedFloat32Array(),
 		"total_length": raw_length,
 	}
+
+
+## Array.shuffle() uses the global RNG, which is seeded from the clock — that would
+## make the same world seed produce a different world on every run. This shuffle is
+## driven by the world's own generator, so a seed is reproducible.
+func _shuffle(list: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(list.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var tmp: Variant = list[i]
+		list[i] = list[j]
+		list[j] = tmp
 
 
 ## Keeps river networks from merging into one flooded basin: a new channel must stay
@@ -461,6 +477,105 @@ func _apply_carve(list: Array[Dictionary]) -> void:
 		river["water"] = water
 
 
+# ------------------------------------------------------------------ ponds
+
+## Finds hollows in the finished terrain, scoops a bowl in each and gives it a water
+## surface. A pond only goes where the ground around it is genuinely higher, so water
+## never hangs on a hillside.
+func _carve_ponds() -> void:
+	ponds.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 6151 + 29
+	var wanted := 7
+	var tries := 0
+
+	while ponds.size() < wanted and tries < 500:
+		tries += 1
+		var angle: float = rng.randf() * TAU
+		var dist: float = half * (0.10 + rng.randf() * 0.66)
+		var wx: float = cos(angle) * dist
+		var wz: float = sin(angle) * dist
+		var h: float = sample_height_raw(wx, wz)
+		if h < 3.5 or h > 150.0:
+			continue
+		# away from the rivers, the sea and the other ponds
+		if wetness_at(wx, wz) > 0.04:
+			continue
+		var too_close := false
+		for p in ponds:
+			var pc: Vector3 = p["centre"]
+			if Vector2(wx - pc.x, wz - pc.z).length() < 110.0:
+				too_close = true
+				break
+		if too_close:
+			continue
+
+		# ponds belong on flat ground, otherwise the surface cuts into the bank
+		if slope_at(wx, wz) > 0.10:
+			continue
+
+		# is this actually a hollow? compare against a ring around it
+		var ring_sum := 0.0
+		var ring_n := 10
+		var ring_r: float = 30.0
+		for i in ring_n:
+			var a: float = TAU * float(i) / float(ring_n)
+			ring_sum += sample_height_raw(wx + cos(a) * ring_r, wz + sin(a) * ring_r)
+		var ring_avg: float = ring_sum / float(ring_n)
+		if ring_avg < h + 1.6:
+			continue
+
+		var pond_r: float = rng.randf_range(16.0, 33.0)
+		var depth: float = rng.randf_range(2.2, 5.0)
+		var cx := int(round((wx + half) / cell))
+		var cz := int(round((wz + half) / cell))
+		var reach := int(ceil(pond_r * 1.8 / cell))
+
+		for dz in range(-reach, reach + 1):
+			var gz: int = cz + dz
+			if gz < 0 or gz >= res:
+				continue
+			for dx in range(-reach, reach + 1):
+				var gx: int = cx + int(dx)
+				if gx < 0 or gx >= res:
+					continue
+				var d: float = Vector2(float(dx), float(dz)).length() * cell
+				var falloff: float = exp(-pow(d / pond_r, 2.0))
+				if falloff < 0.02:
+					continue
+				var gi := gz * res + gx
+				heights[gi] -= depth * falloff
+				# damp margin around the water
+				var wet_amt: float = clampf(falloff * 1.4, 0.0, 1.0)
+				if wet_amt > wetness[gi]:
+					wetness[gi] = wet_amt
+
+		# flatten the floor so the pond is a bowl with a level bottom, then take the
+		# water level from the bed that actually exists rather than from a prediction
+		var bed: float = sample_height_raw(wx, wz)
+		var flat_reach := int(ceil(pond_r * 0.5 / cell))
+		for dz2 in range(-flat_reach, flat_reach + 1):
+			var gz2: int = cz + dz2
+			if gz2 < 0 or gz2 >= res:
+				continue
+			for dx2 in range(-flat_reach, flat_reach + 1):
+				var gx2: int = cx + int(dx2)
+				if gx2 < 0 or gx2 >= res:
+					continue
+				if Vector2(float(dx2), float(dz2)).length() * cell > pond_r * 0.5:
+					continue
+				var gi2 := gz2 * res + gx2
+				heights[gi2] = minf(heights[gi2], bed)
+
+		var water_y: float = bed + depth * 0.52
+		ponds.append({
+			"centre": Vector3(wx, water_y, wz),
+			"radius": pond_r * 0.86,
+			"water_y": water_y,
+			"depth": depth,
+		})
+
+
 func _finalize_stats() -> void:
 	var lo := INF
 	var hi := -INF
@@ -531,13 +646,40 @@ func normal_at(wx: float, wz: float) -> Vector3:
 	return Vector3(hl - hr, 2.0 * e, hd - hu).normalized()
 
 
+## Cheap slope straight off the height grid — four array reads instead of sixteen.
+## Used by the scatterer, which tests hundreds of thousands of candidate positions.
+func slope_fast(wx: float, wz: float) -> float:
+	var c := world_to_cell(wx, wz)
+	if c.x < 1 or c.y < 1 or c.x >= res - 1 or c.y >= res - 1:
+		return 0.0
+	var i := c.y * res + c.x
+	var dx: float = heights[i - 1] - heights[i + 1]
+	var dz: float = heights[i - res] - heights[i + res]
+	var nx: float = dx / (2.0 * cell)
+	var nz: float = dz / (2.0 * cell)
+	return clampf(1.0 - 1.0 / sqrt(1.0 + nx * nx + nz * nz), 0.0, 1.0)
+
+
 ## 0 = flat ground, 1 = vertical wall.
 func slope_at(wx: float, wz: float) -> float:
 	return clampf(1.0 - normal_at(wx, wz).y, 0.0, 1.0)
 
 
 func is_underwater(wx: float, wz: float) -> bool:
-	return height_at(wx, wz) < SEA_LEVEL
+	return water_level_at(wx, wz) > -INF
+
+
+## Surface height of any standing water at a position: the sea, a pond, or -INF on dry
+## land. Rivers are separate — they are ribbons, not a field.
+func water_level_at(wx: float, wz: float) -> float:
+	if height_at(wx, wz) < SEA_LEVEL:
+		return SEA_LEVEL
+	for p in ponds:
+		var c: Vector3 = p["centre"]
+		var r: float = p["radius"]
+		if Vector2(wx - c.x, wz - c.z).length() <= r:
+			return float(p["water_y"])
+	return -INF
 
 
 ## A good place to start the player: dry, fairly flat, in the plains, near the middle.
@@ -555,6 +697,8 @@ func find_spawn_point() -> Vector3:
 			if sl > 0.12:
 				continue
 			if wetness_at(wx, wz) > 0.15:
+				continue
+			if water_level_at(wx, wz) > -INF:
 				continue
 			var score: float = -Vector2(wx, wz).length() * 0.02 - sl * 30.0
 			if score > best_score:
