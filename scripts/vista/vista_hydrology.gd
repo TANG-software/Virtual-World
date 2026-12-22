@@ -18,6 +18,16 @@ const BANK_SLOPE := 1.1
 var terrain: VistaTerrain
 var rivers: Array[Dictionary] = []
 var lakes: Array[Dictionary] = []
+var ponds: Array[Dictionary] = []
+
+## Moisture field: 0 = dry ridge, 1 = water's edge. Vegetation reads this so
+## reeds crowd the shore, flowers fill the meadows and pines stay on the slopes.
+var _moisture := PackedFloat32Array()
+## Water surface height per cell, or -INF where nothing is wet.
+var _water_level := PackedFloat32Array()
+var _gw: int = 0
+var _gcell: float = 1.0
+var _ghalf: float = 0.0
 
 var material: ShaderMaterial
 var _water_root: Node3D
@@ -76,9 +86,14 @@ func carve(progress: Callable) -> void:
 		lakes.append(lake)
 		_apply_lake(lake)
 
+	progress.call(0.53, "Finding ponds")
+	await _find_ponds()
+
 	terrain._recompute_bounds()
+	progress.call(0.545, "Seeping moisture")
+	_build_grids()
 	_build_water_meshes()
-	progress.call(0.55, "Water bodies ready")
+	progress.call(0.56, "Water bodies ready")
 
 func water_y_near(x: float, z: float) -> float:
 	## Height of the water surface at (x,z), or -INF when there is none.
@@ -317,7 +332,8 @@ func _carve_river(r: Dictionary) -> void:
 
 # ---------------------------------------------------------------- lakes -----
 
-func _flood(seed_idx: int, smooth: PackedFloat32Array) -> Dictionary:
+func _flood(seed_idx: int, smooth: PackedFloat32Array, min_cells: int = 150,
+		max_cells: int = MAX_LAKE_CELLS, max_rise: float = 26.0) -> Dictionary:
 	var n: int = terrain.hm_n
 	var size: int = smooth.size()
 	if seed_idx < 0 or seed_idx >= size:
@@ -354,10 +370,10 @@ func _flood(seed_idx: int, smooth: PackedFloat32Array) -> Dictionary:
 					next.append(nk)
 				else:
 					boundary_min = minf(boundary_min, smooth[nk])
-		if region.size() > MAX_LAKE_CELLS:
+		if region.size() > max_cells:
 			return {}
 		if next.is_empty():
-			if boundary_min == INF or boundary_min > start_level + 26.0:
+			if boundary_min == INF or boundary_min > start_level + max_rise:
 				break
 			if boundary_min <= level + 0.03:
 				break
@@ -366,10 +382,10 @@ func _flood(seed_idx: int, smooth: PackedFloat32Array) -> Dictionary:
 			frontier = region.duplicate()
 			continue
 		frontier = next
-		if region.size() + next.size() > MAX_LAKE_CELLS:
+		if region.size() + next.size() > max_cells:
 			break
 
-	if region.size() < 150:
+	if region.size() < min_cells:
 		return {}
 	var cx: float = -terrain.half + (sum_x / float(region.size())) * terrain.cell
 	var cz: float = -terrain.half + (sum_z / float(region.size())) * terrain.cell
@@ -380,6 +396,130 @@ func _flood(seed_idx: int, smooth: PackedFloat32Array) -> Dictionary:
 		"center": Vector2(cx, cz),
 		"radius": radius,
 	}
+
+## Small bodies of water: every closed hollow in the lowlands that is too small
+## to be a lake still becomes a pond, which is what makes a valley feel wet.
+func _find_ponds() -> void:
+	var want: int = int(VistaSettings.tier_value("ponds"))
+	if want <= 0:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5531 + terrain.hm_n
+	var span: float = maxf(terrain.max_h - terrain.min_h, 1.0)
+	var tries := 0
+	while ponds.size() < want and tries < 500:
+		tries += 1
+		var x: float = rng.randf_range(-terrain.half * 0.82, terrain.half * 0.82)
+		var z: float = rng.randf_range(-terrain.half * 0.82, terrain.half * 0.82)
+		var h: float = terrain.height_at(x, z)
+		if h > terrain.min_h + span * 0.42:
+			continue
+		if terrain.slope_at(x, z) > 0.22:
+			continue
+		var idx: int = terrain.sample_index(x, z)
+		var pond: Dictionary = _flood(idx, terrain.hm, 22, 460, 9.0)
+		if pond.is_empty():
+			continue
+		var c: Vector2 = pond["center"]
+		var too_close := false
+		for l: Dictionary in lakes:
+			if Vector2(l["center"]).distance_to(c) < float(l["radius"]) + 30.0:
+				too_close = true
+				break
+		if not too_close:
+			for o: Dictionary in ponds:
+				if Vector2(o["center"]).distance_to(c) < 55.0:
+					too_close = true
+					break
+		if too_close:
+			continue
+		ponds.append(pond)
+		_apply_pond(pond)
+		if ponds.size() % 3 == 0:
+			await get_tree().process_frame
+
+func _apply_pond(pond: Dictionary) -> void:
+	var level: float = float(pond["level"])
+	var cells: Array = pond["cells"]
+	var bed: float = level - 0.9
+	for c: int in cells:
+		if terrain.hm[c] > bed:
+			terrain.hm[c] = minf(terrain.hm[c], bed)
+
+## Rasterises rivers, lakes and ponds into the moisture and water-level fields.
+func _build_grids() -> void:
+	_gw = 257
+	_gcell = terrain.world_size / float(_gw - 1)
+	_ghalf = terrain.half
+	_moisture.resize(_gw * _gw)
+	_water_level.resize(_gw * _gw)
+	for i in range(_water_level.size()):
+		_moisture[i] = 0.0
+		_water_level[i] = -INF
+
+	for r: Dictionary in rivers:
+		var pts: Array = r["points"]
+		var wy: PackedFloat32Array = r["water_y"]
+		var i := 0
+		while i < pts.size():
+			var p: Vector3 = pts[i]
+			_splat(p.x, p.z, wy[i], 1.0, 34.0)
+			i += 2
+	for l: Dictionary in lakes:
+		var c: Vector2 = l["center"]
+		var rad: float = float(l["radius"]) + 26.0
+		_splat_disc(c.x, c.y, float(l["level"]), rad)
+	for p: Dictionary in ponds:
+		var c: Vector2 = p["center"]
+		var rad: float = float(p["radius"]) + 16.0
+		_splat_disc(c.x, c.y, float(p["level"]), rad)
+
+func _splat(x: float, z: float, level: float, strength: float, radius_m: float) -> void:
+	var r_cells: int = maxi(1, int(radius_m / _gcell))
+	var ci: int = int((x + _ghalf) / _gcell)
+	var cj: int = int((z + _ghalf) / _gcell)
+	for dj in range(-r_cells, r_cells + 1):
+		var jj: int = cj + dj
+		if jj < 0 or jj >= _gw:
+			continue
+		for di in range(-r_cells, r_cells + 1):
+			var ii: int = ci + di
+			if ii < 0 or ii >= _gw:
+				continue
+			var d: float = sqrt(float(di * di + dj * dj)) / float(r_cells)
+			if d > 1.0:
+				continue
+			var k: int = jj * _gw + ii
+			var w: float = 1.0 - d
+			_moisture[k] = maxf(_moisture[k], strength * (0.30 + 0.70 * w))
+			if d <= 0.55:
+				_water_level[k] = maxf(_water_level[k], level)
+
+func _splat_disc(x: float, z: float, level: float, radius: float) -> void:
+	_splat(x, z, level, 1.0, radius)
+
+## 0 (dry) .. 1 (water's edge).
+func moisture_at(x: float, z: float) -> float:
+	if _moisture.is_empty():
+		return 0.0
+	var fx: float = clampf((x + _ghalf) / _gcell, 0.0, float(_gw - 2))
+	var fz: float = clampf((z + _ghalf) / _gcell, 0.0, float(_gw - 2))
+	var i: int = int(fx)
+	var j: int = int(fz)
+	var tx: float = fx - float(i)
+	var tz: float = fz - float(j)
+	var k: int = j * _gw + i
+	var a: float = lerpf(_moisture[k], _moisture[k + 1], tx)
+	var b: float = lerpf(_moisture[k + _gw], _moisture[k + _gw + 1], tx)
+	return clampf(lerpf(a, b, tz), 0.0, 1.0)
+
+## Water surface height at (x, z), or -INF when the cell is dry.
+func water_level_at(x: float, z: float) -> float:
+	if _water_level.is_empty():
+		return -INF
+	var i: int = clampi(int((x + _ghalf) / _gcell), 0, _gw - 1)
+	var j: int = clampi(int((z + _ghalf) / _gcell), 0, _gw - 1)
+	return _water_level[j * _gw + i]
 
 func _apply_lake(lake: Dictionary) -> void:
 	var level: float = float(lake["level"])
@@ -437,6 +577,8 @@ func _build_water_meshes() -> void:
 		_append_river_strip(r, verts, norms, uvs, idx, depth_attr)
 	for l: Dictionary in lakes:
 		_append_lake_patch(l, verts, norms, uvs, idx, depth_attr)
+	for pd: Dictionary in ponds:
+		_append_lake_patch(pd, verts, norms, uvs, idx, depth_attr)
 
 	if verts.is_empty():
 		return

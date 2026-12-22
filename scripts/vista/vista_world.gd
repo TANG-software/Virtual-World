@@ -86,7 +86,7 @@ func build_world(seed_value: int) -> void:
 	vegetation = VistaVegetation.new()
 	vegetation.name = "VistaVegetation"
 	_world_root.add_child(vegetation)
-	await vegetation.build(terrain, player, func(p: float, label: String) -> void: hud.set_progress(p, label))
+	await vegetation.build(terrain, hydrology, player, func(p: float, label: String) -> void: hud.set_progress(p, label))
 
 	atmosphere.attach_camera(player.camera)
 
@@ -172,6 +172,12 @@ func _on_quality_changed(_tier: int) -> void:
 		return
 	var t: Dictionary = VistaSettings.tier()
 	if int(t["grid"]) != terrain.grid or int(t["quads"]) != terrain.quads:
+		build_world(VistaSettings.world_seed)
+
+func _on_flora_changed(_level: int) -> void:
+	# Plant density is baked into the per-chunk MultiMeshes, so it needs a
+	# rebuild rather than a live toggle.
+	if terrain != null:
 		build_world(VistaSettings.world_seed)
 
 func _unhandled_input(event: InputEvent) -> void:

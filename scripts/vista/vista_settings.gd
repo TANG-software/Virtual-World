@@ -11,9 +11,14 @@ signal animation_changed(mode: int)
 signal touch_controls_changed(enabled: bool)
 signal display_changed()          ## fog / fov / camera related
 signal regenerate_requested(new_seed: int)
+signal flora_changed(level: int)
 
 enum Quality { LOW = 0, MEDIUM = 1, HIGH = 2, ULTRA = 3 }
 enum AnimMode { OFF = 0, REDUCED = 1, FULL = 2 }
+## How much of the world's plant life to grow. A multiplier on every scatter
+## budget, so it works with the quality tier instead of replacing it.
+enum Flora { SPARSE = 0, NORMAL = 1, LUSH = 2, WILD = 3 }
+const FLORA_SCALE := [0.55, 1.0, 1.45, 2.0]
 
 const CONFIG_PATH := "user://vista_settings.cfg"
 
@@ -40,8 +45,12 @@ const TIERS := {
 		"glow": false,
 		"vol_fog": false,
 		"mist": false,
-		"veg": 0.3,
-		"grass": 0.0,
+		"veg": 0.32,
+		"grass": 0.18,
+		"herbs": 0.0,
+		"flowers": 0.0,
+		"reeds": 0.35,
+		"ponds": 3,
 		"water": 1,
 		"aniso": 1,
 		"far": 900.0,
@@ -66,7 +75,11 @@ const TIERS := {
 		"vol_fog": false,
 		"mist": true,
 		"veg": 0.55,
-		"grass": 0.35,
+		"grass": 0.40,
+		"herbs": 0.35,
+		"flowers": 0.40,
+		"reeds": 0.70,
+		"ponds": 6,
 		"water": 2,
 		"aniso": 2,
 		"far": 1400.0,
@@ -90,8 +103,12 @@ const TIERS := {
 		"glow": true,
 		"vol_fog": true,
 		"mist": true,
-		"veg": 0.8,
-		"grass": 0.7,
+		"veg": 0.80,
+		"grass": 0.70,
+		"herbs": 0.70,
+		"flowers": 0.80,
+		"reeds": 1.00,
+		"ponds": 9,
 		"water": 2,
 		"aniso": 3,
 		"far": 2000.0,
@@ -115,8 +132,12 @@ const TIERS := {
 		"glow": true,
 		"vol_fog": true,
 		"mist": true,
-		"veg": 1.0,
-		"grass": 1.0,
+		"veg": 1.00,
+		"grass": 1.00,
+		"herbs": 1.00,
+		"flowers": 1.00,
+		"reeds": 1.00,
+		"ponds": 12,
 		"water": 2,
 		"aniso": 4,
 		"far": 2600.0,
@@ -136,6 +157,7 @@ var _sensitivity: float = 1.0
 var _invert_y: bool = false
 var _show_stats: bool = false
 var _world_seed: int = 0
+var _flora: int = Flora.NORMAL
 
 var _loaded := false
 ## World A and World B live in this same project and have their own settings.
@@ -241,6 +263,28 @@ var show_stats: bool:
 		_show_stats = value
 		if _loaded:
 			save_deferred()
+
+var flora: int:
+	get: return _flora
+	set(value):
+		value = clampi(value, 0, Flora.size() - 1)
+		if value == _flora:
+			return
+		_flora = value
+		flora_changed.emit(_flora)
+		if _loaded:
+			save_deferred()
+
+## Multiplier applied to every vegetation budget.
+func flora_scale() -> float:
+	return float(FLORA_SCALE[_flora])
+
+func flora_name() -> String:
+	match _flora:
+		Flora.SPARSE: return "Sparse"
+		Flora.LUSH: return "Lush"
+		Flora.WILD: return "Wild"
+		_: return "Normal"
 
 var world_seed: int:
 	get: return _world_seed
@@ -355,6 +399,7 @@ func _load() -> void:
 	_sensitivity = clampf(float(cfg.get_value("input", "sensitivity", 1.0)), 0.15, 4.0)
 	_invert_y = bool(cfg.get_value("input", "invert_y", false))
 	_show_stats = bool(cfg.get_value("ui", "show_stats", false))
+	_flora = clampi(int(cfg.get_value("world", "flora", Flora.NORMAL)), 0, Flora.size() - 1)
 	_world_seed = int(cfg.get_value("world", "seed", randi()))
 	if _world_seed == 0:
 		_world_seed = randi()
@@ -381,4 +426,5 @@ func save() -> void:
 	cfg.set_value("world", "day_length", _day_length)
 	cfg.set_value("world", "seed", _world_seed)
 	cfg.set_value("ui", "show_stats", _show_stats)
+	cfg.set_value("world", "flora", _flora)
 	cfg.save(CONFIG_PATH)

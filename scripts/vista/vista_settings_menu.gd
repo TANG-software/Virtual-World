@@ -16,6 +16,7 @@ var _open: bool = false
 
 var _opt_quality: OptionButton
 var _opt_anim: OptionButton
+var _opt_flora: OptionButton
 var _sl_render: HSlider
 var _sl_fog: HSlider
 var _sl_fov: HSlider
@@ -248,6 +249,12 @@ func _on_quality_selected(index: int) -> void:
 	# own quality_changed signal; the menu just gets out of the way.
 	VistaSettings.quality = index
 	_refresh_note()
+	close()
+
+func _on_flora_selected(index: int) -> void:
+	# Plant density is baked into the per-chunk MultiMeshes, so this rebuilds the
+	# world; the menu steps aside and the loading screen takes over.
+	VistaSettings.flora = index
 	close()
 
 func _refresh_note() -> void:

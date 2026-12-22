@@ -1,8 +1,8 @@
 # World D — "Vista"
 
-The fourth complete world in this repository. It is **additive**: Worlds A
-A (`scenes/main.tscn`), B (`scenes/pillar_world.tscn`) and C (`scenes/terraced_world.tscn`) are untouched and still
-run. Everything here lives under a `Vista` / `vista` namespace so it
+The fourth complete world in this repository. It is **additive**: World A
+(`scenes/main.tscn`), World B (`scenes/pillar_world.tscn`) and World C
+(`scenes/terraced_world.tscn`) are untouched and still run. Everything here lives under a `Vista` / `vista` namespace so it
 cannot collide with either of them.
 
 ```bash
@@ -55,6 +55,10 @@ from World A's `user://settings.cfg`).
 - **Animations** — Off / Reduced / Full: wind on grass and trees, water flow,
   cloud drift, the day/night cycle and head bob. Physics is unaffected.
 - **Day cycle** — minutes per full day, or 0 to freeze the sun.
+- **Plant density** — Sparse / Normal / Lush / Wild. A multiplier on every
+  vegetation budget, so it works with the quality tier instead of replacing it.
+  Changing it rebuilds the world, because plant density is baked into the
+  per-chunk MultiMeshes.
 - **On-screen controls** — remembered per device, auto-enabled on touchscreens.
 - **New world / Rebuild**.
 
@@ -70,7 +74,10 @@ from World A's `user://settings.cfg`).
 | SSAO / SSIL / SSR | – | SSAO | all | all |
 | Volumetric fog | – | – | yes | yes |
 | SDFGI | – | – | – | yes |
-| Generation time | 0.7 s | 1.1 s | 1.7 s | 3.4 s |
+| Flora instances | ~870 | ~2 700 | ~6 000 | ~10 500 |
+| Ground cover | ~1 900 | ~5 800 | ~11 300 | ~15 000 |
+| Ponds | 3 | 6 | 9 | 12 |
+| Generation time | 0.8 s | 1.4 s | 2.3 s | 4.2 s |
 
 Measured headless on the build machine; a phone will be roughly 3–5× slower to
 generate and should default to Low or Medium.
@@ -86,7 +93,8 @@ generate and should default to Low or Medium.
 | 1 | **Land** | `scripts/vista/vista_terrain.gd`, `shaders/vista_terrain.gdshader` | heightfield, region blending, chunk meshes, LOD, skirts, collider |
 | 2 | **Water** | `scripts/vista/vista_hydrology.gd`, `shaders/vista_water.gdshader` | river routing, valley carving, lakes, water surfaces |
 | 3 | **Air** | `scripts/vista/vista_atmosphere.gd`, `shaders/vista_sky.gdshader`, `shaders/vista_mist.gdshader` | sky, sun/moon, day cycle, depth/height/volumetric fog, mist |
-| 4 | **Life & body** | `scripts/vista/vista_vegetation.gd`, `player.gd`, `hud.gd`, `settings_menu.gd`, `touch_controls.gd`, `shaders/vista_foliage.gdshader`, `vista_grass.gdshader` | trees, rocks, grass, the player, HUD, menu, touch controls |
+| 4 | **Flora** | `scripts/vista/vista_flora.gd`, `vista_vegetation.gd`, `shaders/vista_foliage.gdshader`, `shaders/vista_card.gdshader` | every plant mesh and texture, species placement rules, per-chunk forests, the ground-cover disc |
+| 5 | **Body & UI** | `vista_player.gd`, `vista_hud.gd`, `vista_settings_menu.gd`, `vista_touch_controls.gd` | the player, HUD, settings panel, touch controls |
 
 `vista_world.gd` is the conductor. `vista_settings.gd` (autoload
 `VistaSettings`) is the single source of truth for every budget.
@@ -201,6 +209,19 @@ it can never overwrite World A's or World B's renderer state.
   cloud cover and sun energy from a state machine.
 - **Gameplay** — `VistaPlayer` is a plain `CharacterBody3D`; add interaction
   raycasts against `terrain.collision_body`.
+
+## Testing
+
+```bash
+godot --headless --path . res://tests/vista_smoke_test.tscn
+godot --headless --path . res://tests/vista_smoke_test.tscn -- --quality=3 --flora=3
+```
+
+53 checks: terrain relief and biome split, rivers/lakes/ponds, the moisture and
+water-level fields, per-species flora counts, ground-cover placement, lily pads
+on water, reeds at the shoreline, plants below the snow line and on the terrain
+surface, collider-versus-mesh agreement, player grounding, the pause menu, the
+touch toggle, and a live rebuild when the quality tier changes.
 
 ## Known limits
 
