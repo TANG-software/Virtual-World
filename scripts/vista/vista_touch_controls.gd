@@ -27,6 +27,9 @@ var _btn_pause: Button
 
 var _joy_index: int = -1
 var _joy_origin := Vector2.ZERO
+## Resting place of the joystick, drawn faintly so a thumb knows where to land
+## before it has ever touched the screen.
+var _joy_home := Vector2.ZERO
 var _joy_knob := Vector2.ZERO
 var _joy_radius: float = 90.0
 var _look_index: int = -1
@@ -115,6 +118,9 @@ func _layout() -> void:
 	var btn: float = clampf(short * 0.135, 56.0, 118.0)
 	var margin: float = btn * 0.45
 	_joy_radius = clampf(short * 0.17, 66.0, 150.0)
+	_joy_home = Vector2(vs.x * 0.19, vs.y * 0.76)
+	if _layer != null:
+		_layer.queue_redraw()
 
 	_btn_pause.size = Vector2(btn * 0.72, btn * 0.72)
 	_btn_pause.position = Vector2(vs.x - _btn_pause.size.x - margin * 0.7, margin * 0.7)
@@ -235,6 +241,10 @@ func _apply_look(delta: Vector2) -> void:
 
 func paint(ci: CanvasItem) -> void:
 	if _joy_index == -1:
+		# Idle state: a ghost of the pad, not a hole in the screen.
+		ci.draw_circle(_joy_home, _joy_radius, Color(1, 1, 1, 0.045))
+		ci.draw_arc(_joy_home, _joy_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.17), 2.0, true)
+		ci.draw_circle(_joy_home, _joy_radius * 0.40, Color(0.85, 0.93, 1.0, 0.11))
 		return
 	ci.draw_circle(_joy_origin, _joy_radius, Color(1, 1, 1, 0.10))
 	ci.draw_arc(_joy_origin, _joy_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.30), 2.5, true)
