@@ -39,6 +39,10 @@ const SNOW_LINE: float = 300.0
 const RIVER_COUNT: int = 18
 const RIVER_MIN_HEIGHT: float = 135.0
 const RIVER_MIN_POINTS: int = 14
+const MIN_POND_CELLS: int = 16
+const MAX_PONDS: int = 48
+const MAX_POND_SEARCH: int = 34
+const MAX_POND_CELLS: int = 2600
 const WORLD_SEED: int = 20261222
 
 ## Grid data, filled by generate().
@@ -51,6 +55,15 @@ var bank_mask: PackedByteArray = PackedByteArray()
 ## River polylines: points are (x, water_level, z) in world space.
 var rivers: Array = []
 var river_widths: Array = []
+
+## Standing water found by the depression fill, as
+## {x, z, level, radius} in world space / metres.
+var ponds: Array = []
+
+## The blurred drainage field *before* the flood raised it. A cell where the
+## filled height exceeds this one is a place water would actually stand.
+var _blur: PackedFloat32Array = PackedFloat32Array()
+var _row := 0
 
 var generated: bool = false
 
@@ -77,30 +90,56 @@ var _pf_count := 0
 
 # --- generation --------------------------------------------------------------
 
-## Build everything. Blocking: call it from a worker thread.
+## Everything at once. Use this off the main thread (desktop).
 func generate() -> void:
-	_build_noise()
+	begin()
+	while not step(64):
+		pass
+	finish()
 
+
+## Step-wise generation, for the web build where `Thread` is a no-op and a
+## multi-second block would freeze the tab.
+##   begin() -> step(rows) until true -> finish()
+func begin() -> void:
+	_build_noise()
 	var total := MAP * MAP
 	heights.resize(total)
 	_drain.resize(total)
 	moisture.resize(total)
 	river_mask.resize(total)
 	river_mask.fill(0)
+	_row = 0
+	generated = false
 
-	for j in MAP:
-		var wz := -HALF_WORLD + float(j) * SPACING
-		var row := j * MAP
+
+## Sample up to `rows` rows of the heightfield. Returns true when all are done.
+func step(rows: int) -> bool:
+	var end := mini(_row + rows, MAP)
+	while _row < end:
+		var wz := -HALF_WORLD + float(_row) * SPACING
+		var base := _row * MAP
 		for i in MAP:
 			var wx := -HALF_WORLD + float(i) * SPACING
 			var e := _sample_elevation(wx, wz)
-			heights[row + i] = e.x
-			_drain[row + i] = e.y
-			moisture[row + i] = _moisture_at(wx, wz)
+			heights[base + i] = e.x
+			_drain[base + i] = e.y
+			moisture[base + i] = _moisture_at(wx, wz)
+		_row += 1
+	return _row >= MAP
 
+
+## 0..1 while stepping, for a progress bar.
+func step_progress() -> float:
+	return float(_row) / float(MAP)
+
+
+## The expensive second half: rivers, carving, banks, ponds. One block.
+func finish() -> void:
 	_trace_rivers()
 	_carve_rivers()
 	_build_bank_mask()
+	_build_ponds()
 	generated = true
 
 
@@ -236,7 +275,8 @@ func _build_smoothed() -> void:
 
 func _fill_depressions() -> void:
 	var n := MAP * MAP
-	_pf_filled = _smooth.duplicate()
+	_blur = _smooth.duplicate()
+	_pf_filled = _blur.duplicate()
 	_pf_heap = PackedInt32Array()
 	_pf_heap.resize(n + 1)
 	_pf_count = 0
@@ -579,6 +619,160 @@ func _carve_rivers() -> void:
 					if target < heights[k]:
 						heights[k] = target
 						river_mask[k] = 1
+
+
+# --- ponds -------------------------------------------------------------------
+
+## Where did the depression fill have to raise the ground? Those are exactly the
+## places water would stand, so the flood already solved pond placement for us:
+## no separate basin hunt, no hand-placed lakes.
+func _build_ponds() -> void:
+	ponds.clear()
+	var n := MAP * MAP
+	var wet := PackedByteArray()
+	wet.resize(n)
+	wet.fill(0)
+	for i in n:
+		if _pf_filled[i] > _blur[i] + 0.30:
+			wet[i] = 1
+
+	var seen := PackedByteArray()
+	seen.resize(n)
+	seen.fill(0)
+	var stack := PackedInt32Array()
+
+	for start in n:
+		if wet[start] == 0 or seen[start] == 1:
+			continue
+		seen[start] = 1
+		stack.clear()
+		stack.push_back(start)
+		var cells := PackedInt32Array()
+		while stack.size() > 0:
+			var c := stack[stack.size() - 1]
+			stack.remove_at(stack.size() - 1)
+			cells.push_back(c)
+			var ci := c % MAP
+			var cj := int(c / MAP)
+			for dj: int in [-1, 0, 1]:
+				for di: int in [-1, 0, 1]:
+					if di == 0 and dj == 0:
+						continue
+					var ni := ci + di
+					var nj := cj + dj
+					if ni < 0 or nj < 0 or ni >= MAP or nj >= MAP:
+						continue
+					var k := nj * MAP + ni
+					if wet[k] == 1 and seen[k] == 0:
+						seen[k] = 1
+						stack.push_back(k)
+
+		if cells.size() < MIN_POND_CELLS:
+			continue
+
+		# Centroid and extent of the basin.
+		var cx := 0.0
+		var cz := 0.0
+		for c in cells:
+			cx += float(c % MAP)
+			cz += float(int(c / MAP))
+		cx /= float(cells.size())
+		cz /= float(cells.size())
+
+		var level := INF
+		var deepest := INF
+		var span := 0.0
+		for c in cells:
+			level = minf(level, _pf_filled[c])
+			deepest = minf(deepest, _blur[c])
+			var dx := float(c % MAP) - cx
+			var dz := float(int(c / MAP)) - cz
+			span = maxf(span, sqrt(dx * dx + dz * dz))
+
+		# The water plane must sit below the rim that holds it back.
+		var rim := INF
+		for c in cells:
+			var ci := c % MAP
+			var cj := int(c / MAP)
+			for dj: int in [-1, 0, 1]:
+				for di: int in [-1, 0, 1]:
+					var ni := ci + di
+					var nj := cj + dj
+					if ni < 0 or nj < 0 or ni >= MAP or nj >= MAP:
+						continue
+					if wet[nj * MAP + ni] == 1:
+						continue
+					rim = minf(rim, heights[nj * MAP + ni])
+		if rim < INF:
+			level = minf(level, rim - 0.06)
+
+		if level - deepest < 0.45:
+			continue   # a puddle, not a pond
+
+		# Terracing can open a drainage basin, so a pond is only real if the
+		# *visible* surface still holds the water. Flood the surface from its
+		# lowest cell: if the fill escapes the search box, the basin leaks and
+		# there is no pond here.
+		var seed := -1
+		var seed_h := INF
+		for c in cells:
+			if heights[c] < seed_h:
+				seed_h = heights[c]
+				seed = c
+		if seed < 0 or seed_h >= level - 0.2:
+			continue
+
+		var limit := mini(int(ceil(span)) + 6, MAX_POND_SEARCH)
+		var ci0 := seed % MAP
+		var cj0 := int(seed / MAP)
+		var flooded := {}
+		var stack2 := PackedInt32Array()
+		stack2.push_back(seed)
+		var footprint := 0.0
+		var sealed := true
+
+		while stack2.size() > 0:
+			var c := stack2[stack2.size() - 1]
+			stack2.remove_at(stack2.size() - 1)
+			if flooded.has(c):
+				continue
+			flooded[c] = true
+			if flooded.size() > MAX_POND_CELLS:
+				sealed = false
+				break
+			var ci := c % MAP
+			var cj := int(c / MAP)
+			var di := ci - ci0
+			var dj := cj - cj0
+			if absi(di) > limit or absi(dj) > limit:
+				sealed = false
+				break
+			var d := Vector2(float(di), float(dj)).length()
+			if d > footprint:
+				footprint = d
+			for ndj: int in [-1, 0, 1]:
+				for ndi: int in [-1, 0, 1]:
+					if ndi == 0 and ndj == 0:
+						continue
+					var ni := ci + ndi
+					var nj := cj + ndj
+					if ni < 0 or nj < 0 or ni >= MAP or nj >= MAP:
+						continue
+					var k := nj * MAP + ni
+					if heights[k] < level and not flooded.has(k):
+						stack2.push_back(k)
+
+		if not sealed or footprint < 1.0:
+			continue
+
+		ponds.append({
+			"x": -HALF_WORLD + float(ci0) * SPACING,
+			"z": -HALF_WORLD + float(cj0) * SPACING,
+			"level": level,
+			"radius": (footprint + 2.0) * SPACING,
+		})
+		if ponds.size() >= MAX_PONDS:
+			break
 
 
 # --- read-only sampling (safe from any thread once generated) ----------------

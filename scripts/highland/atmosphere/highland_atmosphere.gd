@@ -22,8 +22,8 @@ extends Node3D
 ##      where no geometry exists to fog.
 
 ## How much haze sits at ground level. 1.0 = the default look.
-const BASE_FOG_DENSITY := 0.018
-const BASE_FOG_HEIGHT_DENSITY := 0.055
+const BASE_FOG_DENSITY := 0.0075
+const BASE_FOG_HEIGHT_DENSITY := 0.042
 const BASE_FOG_HEIGHT := 6.0
 
 var sun: DirectionalLight3D
@@ -141,8 +141,8 @@ func _build_environment() -> void:
 	env.sdfgi_enabled = false
 
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.06
-	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.16
+	env.adjustment_contrast = 1.08
 	env.adjustment_brightness = 1.0
 
 	world_environment = WorldEnvironment.new()
@@ -174,7 +174,7 @@ func _update(hours: float) -> void:
 
 	# Sun strength and colour: white overhead, orange at the horizon, gone at night.
 	sun.visible = elevation > -0.10
-	sun.light_energy = maxf(elevation, 0.0) * 1.9 + 0.15 * day
+	sun.light_energy = maxf(elevation, 0.0) * 1.35 + 0.10 * day
 	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.62, 0.34), dusk * 0.85)
 	sun.light_angular_distance = lerpf(1.2, 0.35, clampf(elevation * 3.0, 0.0, 1.0))
 
@@ -200,7 +200,7 @@ func _update(hours: float) -> void:
 	env.fog_density = BASE_FOG_DENSITY * fog_amount * lerpf(1.35, 1.0, day)
 	env.fog_light_energy = lerpf(0.35, 0.95, day)
 
-	env.ambient_light_energy = lerpf(0.20, 1.0, day)
+	env.ambient_light_energy = lerpf(0.18, 0.72, day)
 	env.tonemap_exposure = lerpf(1.25, 1.0, day)
 
 
@@ -246,7 +246,7 @@ func _on_quality_changed(_tier: int) -> void:
 
 	var fog_q := int(HighlandConfig.q("fog_quality", 2))
 	env.volumetric_fog_length = lerpf(120.0, 320.0, clampf(float(fog_q) / 3.0, 0.0, 1.0))
-	env.fog_aerial_perspective = 0.20 + 0.06 * float(fog_q)
+	env.fog_aerial_perspective = 0.12 + 0.05 * float(fog_q)
 
 	var cloud_q := int(HighlandConfig.q("cloud_quality", 2))
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME if cloud_q >= 3 else Sky.PROCESS_MODE_INCREMENTAL

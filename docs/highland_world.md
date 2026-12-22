@@ -205,3 +205,73 @@ a machine with a GPU before trusting the look.
 
 Also not implemented: swimming (water is a surface, not a volume), save/load,
 audio, weather changes, wildlife, structures, a seed picker.
+
+---
+
+## 10. The living layer (added after the base terrain)
+
+The first version of this world had trees, bushes, grass and a river. It read as
+a placeholder. This is what replaced it.
+
+### Ponds and lakes — found, not placed
+
+The depression fill that makes rivers possible already knows every place water
+would stand: a cell where the filled height exceeds the real ground is a hollow.
+`_build_ponds()` labels those hollows into connected components and, for each
+one large enough, takes the spill level.
+
+But the drainage field is not the surface. Terracing can open a basin, so a pond
+is only accepted if **the visible surface still holds the water**: the surface is
+flooded from its lowest cell, and if the fill escapes the search box the basin
+leaks and the pond is dropped. The disc is then sized from that surface
+footprint, so the shoreline is wherever the ground crosses the water plane —
+which is how a real pond edge works, and why it is never a circle.
+
+Measured on the default seed: **35 ponds, 0.72 km² of standing water, deepest
+> 0.5 m**, and every one sits over its own ground (asserted by the self-test).
+
+### Understorey
+
+| layer | species | rule |
+|---|---|---|
+| canopy | 2 conifers, 2 broadleafs, birch, dead snag | altitude + moisture; birch in the valleys, snags anywhere |
+| shrub | plain and berried | forest edges, river banks, the scrub between biomes |
+| herb | plain and flowering | meadow ground, fine stems, leaf blades |
+| flower | 5 palettes (white, buttercup, pink, blue, poppy) | flat, moist, open ground only — never the forest floor |
+| ground | tall and short grass, mossy boulders | follows the player |
+
+Trees fork now: `MeshBuilder.add_limb` draws a tapered limb between two arbitrary
+points, so a trunk can split into four angled branches with canopy blobs at the
+tips. That single primitive is the difference between a cone on a stick and a
+tree.
+
+### Two bugs the browser found that the desktop never showed
+
+Both only appear on the **Compatibility (WebGL2)** renderer, which is what a web
+export runs on:
+
+1. **Plants rendered black.** Enabling `use_custom_data` on a MultiMesh shares a
+   buffer with the vertex colour attribute, and the mesh's own colours arrive as
+   black. Per-plant tint and sway phase are now hashed from the plant's world
+   position instead — one `sin()`, no instance data.
+2. **Grass was a black silhouette even after that.** A vertical blade lit by its
+   own normal faces away from the sun, and Compatibility's ambient is weak. Fixed
+   with `diffuse_lambert_wrap` plus bending grass normals toward the sky
+   (`normal_up`), which is the standard trick for vegetation cards.
+
+Also on the web path: `Thread` is a no-op in the single-threaded WASM build, so
+the world never started generating and sat on the loading screen forever. The
+generator now exposes `begin() / step(rows) / finish()`, and the web build steps
+the heightfield across frames with a live progress bar. Desktop still uses the
+worker thread.
+
+### Playing it in a browser
+
+```bash
+./tools/build_web.sh          # -> build/web/
+python3 build/web/serve.py    # then open the URL it prints
+```
+
+A Godot web build cannot be opened from `file://` — the engine fetches `.wasm`
+and `.pck` over HTTP. `serve.py` is a 3 kB static server that sets the right MIME
+types and no-cache headers.

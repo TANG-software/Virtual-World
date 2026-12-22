@@ -66,7 +66,7 @@ func _build() -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.07, 0.088, 0.115, 0.98)
 	style.set_corner_radius_all(18)
-	style.set_content_margin_all(24)
+	style.set_content_margin_all(20)
 	style.border_color = Color(0.26, 0.38, 0.52, 0.7)
 	style.set_border_width_all(1)
 	panel.add_theme_stylebox_override("panel", style)
@@ -124,10 +124,10 @@ func _build() -> void:
 
 func _make_button(title: String, subtitle: String, scene_path: String) -> Button:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(0.0, 62.0)
+	button.custom_minimum_size = Vector2(0.0, 54.0)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.text = "%s\n%s" % [title, subtitle]
-	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_font_size_override("font_size", 14)
 	button.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file(scene_path)
 	)

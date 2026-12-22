@@ -17,6 +17,7 @@ const OCEAN_SEGMENTS_LOW := 112
 
 var ocean: MeshInstance3D
 var river_root: Node3D
+var pond_root: Node3D
 
 var _material: ShaderMaterial
 var _gen: HighlandTerrainGenerator
@@ -27,6 +28,7 @@ func build(gen: HighlandTerrainGenerator, material: ShaderMaterial) -> void:
 	_material = material
 	_build_ocean()
 	_build_rivers()
+	_build_ponds()
 
 
 func _build_ocean() -> void:
@@ -193,6 +195,120 @@ func _river_ribbon(path: PackedVector3Array, base_w: float) -> ArrayMesh:
 		indices[ptr + 4] = c
 		indices[ptr + 5] = d
 		ptr += 6
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = tangents
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Standing water. Each pond is a flat, finely tessellated disc at the spill
+## level the depression fill found; the terrain hides everything outside the
+## basin, so the shoreline is wherever the ground crosses the water plane —
+## which is how a real pond edge works, and why it never looks like a circle.
+func _build_ponds() -> void:
+	pond_root = Node3D.new()
+	pond_root.name = "Ponds"
+	add_child(pond_root)
+	if _gen.ponds.is_empty():
+		return
+
+	# Still water: barely any swell, but the same colour ramp and foam.
+	var pond_mat := _material.duplicate() as ShaderMaterial
+	if pond_mat:
+		pond_mat.set_shader_parameter("wave_height", 0.045)
+		pond_mat.set_shader_parameter("wave_scale", 0.13)
+		pond_mat.set_shader_parameter("clarity", 1.0)
+		pond_mat.set_shader_parameter("foam_amount", 0.55)
+		pond_mat.set_shader_parameter("deep_color", Color(0.03, 0.11, 0.10))
+		pond_mat.set_shader_parameter("shallow_color", Color(0.16, 0.38, 0.30))
+
+	for i in _gen.ponds.size():
+		var pond: Dictionary = _gen.ponds[i]
+		var mesh := _pond_disc(pond)
+		if mesh == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.name = "Pond_%d" % i
+		mi.mesh = mesh
+		mi.material_override = pond_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		pond_root.add_child(mi)
+
+
+func _pond_disc(pond: Dictionary) -> ArrayMesh:
+	var level: float = pond["level"]
+	var radius: float = pond["radius"]
+	var cx: float = pond["x"]
+	var cz: float = pond["z"]
+	if radius < 1.0:
+		return null
+
+	const RINGS := 6
+	const SEGMENTS := 22
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+
+	# centre vertex first, then concentric rings
+	verts.append(Vector3(cx, level, cz))
+	var d0 := clampf((level - _gen.height_at(cx, cz)) / 4.0, 0.02, 1.0)
+	colors.append(Color(d0, d0, d0, 1.0))
+
+	for r in range(1, RINGS + 1):
+		var rr := radius * float(r) / float(RINGS)
+		for s in SEGMENTS:
+			var a := TAU * float(s) / float(SEGMENTS)
+			var x := cx + cos(a) * rr
+			var z := cz + sin(a) * rr
+			verts.append(Vector3(x, level, z))
+			var depth := clampf((level - _gen.height_at(x, z)) / 4.0, 0.0, 1.0)
+			colors.append(Color(depth, depth, depth, 1.0))
+
+	var count := verts.size()
+	normals.resize(count)
+	tangents.resize(count * 4)
+	uvs.resize(count)
+	for i in count:
+		normals[i] = Vector3.UP
+		tangents[i * 4] = 1.0
+		tangents[i * 4 + 3] = 1.0
+		uvs[i] = Vector2(verts[i].x, verts[i].z) * 0.05
+
+	# fan from the centre to ring 1
+	for s in SEGMENTS:
+		var s2 := (s + 1) % SEGMENTS
+		indices.append(0)
+		indices.append(1 + s2)
+		indices.append(1 + s)
+	# quad strips between rings
+	for r in range(0, RINGS - 1):
+		var base0 := 1 + r * SEGMENTS
+		var base1 := 1 + (r + 1) * SEGMENTS
+		for s in SEGMENTS:
+			var s2 := (s + 1) % SEGMENTS
+			var a0 := base0 + s
+			var a1 := base0 + s2
+			var b0 := base1 + s
+			var b1 := base1 + s2
+			indices.append(a0)
+			indices.append(b1)
+			indices.append(a1)
+			indices.append(a0)
+			indices.append(b0)
+			indices.append(b1)
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

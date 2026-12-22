@@ -454,3 +454,20 @@ The diagnostic reports the real placement audit, which must stay at zero:
 ```
 plants 20578   0 underwater, 0 on cliffs
 ```
+### Living layer + browser build (World F)
+
+World F now has ponds and small lakes found by the depression fill, a full
+understorey (two conifers, two broadleafs, birch, dead snags, shrubs with
+berries, herbs, five flower palettes, mossy boulders) and grass that reads as
+grass. Measured on the default seed: 35 ponds covering 0.72 km².
+
+```bash
+./tools/build_web.sh                     # playable browser build -> build/web/
+python3 build/web/serve.py               # then open the printed URL
+godot --headless --path . --script tools/highland_selftest.gd
+```
+
+The web export runs on WebGL2 / the Compatibility renderer, so it is lower
+quality than the desktop build and takes 20–40 s to generate the island, with a
+progress bar. Details and the two renderer-specific bugs it exposed are in
+[docs/highland_world.md](docs/highland_world.md#10-the-living-layer-added-after-the-base-terrain).

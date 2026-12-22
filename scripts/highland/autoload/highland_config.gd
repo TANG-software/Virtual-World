@@ -72,8 +72,8 @@ const TIERS: Dictionary = {
 		"render_scale": 0.85,
 		"terrain_view_distance": 2200.0,
 		"terrain_lod_bias": 1.35,
-		"vegetation_density": 0.55,
-		"grass_density": 0.45,
+		"vegetation_density": 0.75,
+		"grass_density": 0.62,
 		"grass_radius": 42.0,
 		"water_quality": 1,
 		"cloud_quality": 1,
@@ -291,8 +291,9 @@ func save_settings() -> void:
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG_PATH) != OK:
-		# First run: pick a sane default for the device we are on.
-		quality = Quality.MEDIUM if is_touch_device() else Quality.HIGH
+		# First run: pick a sane default for the device we are on. A browser is
+		# single-threaded WebGL2 — treat it like a phone, not like a desktop.
+		quality = Quality.MEDIUM if (is_touch_device() or OS.has_feature("web")) else Quality.HIGH
 		return
 
 	# Assign through the setters so signals fire and values are clamped.

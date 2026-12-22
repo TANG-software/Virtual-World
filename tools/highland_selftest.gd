@@ -24,6 +24,7 @@ func _init() -> void:
 
 	_check_heights(gen)
 	_check_rivers(gen)
+	_check_ponds(gen)
 	_check_spawn(gen)
 	_check_chunk(gen)
 	_check_materials()
@@ -147,6 +148,35 @@ func _check_rivers(gen: HighlandTerrainGenerator) -> void:
 	_ok(banks > carved, "bank mask is wider than the channel (%d vs %d)" % [banks, carved])
 
 
+func _check_ponds(gen: HighlandTerrainGenerator) -> void:
+	print("- ponds")
+	var total_area := 0.0
+	var deepest := 0.0
+	var largest := 0.0
+	var over_ground := 0
+
+	for pond in gen.ponds:
+		var level: float = pond["level"]
+		var radius: float = pond["radius"]
+		var ground := gen.height_at(pond["x"], pond["z"])
+		total_area += PI * radius * radius
+		largest = maxf(largest, radius)
+		deepest = maxf(deepest, level - ground)
+		# The invariant that matters: the water plane is above the ground it
+		# covers, so the pond reads as water in a hollow and not as a sheet
+		# lying across a hillside.
+		if level - ground > 0.25:
+			over_ground += 1
+
+	print("  %d ponds, %.0f m2 total, largest radius %.0f m, deepest %.1f m" % [
+		gen.ponds.size(), total_area, largest, deepest
+	])
+	_ok(gen.ponds.size() >= 3, "standing water exists (%d ponds)" % gen.ponds.size())
+	_ok(total_area > 3000.0, "ponds have real surface area (%.0f m2)" % total_area)
+	_ok(over_ground == gen.ponds.size(), "every pond sits over its own ground")
+	_ok(deepest > 0.5, "ponds have depth (deepest %.1f m)" % deepest)
+
+
 func _check_spawn(gen: HighlandTerrainGenerator) -> void:
 	print("- spawn point")
 	var p := gen.find_spawn_point()
@@ -215,12 +245,22 @@ func _check_materials() -> void:
 	var props := [
 		HighlandPropFactory.conifer(_rng(), 0),
 		HighlandPropFactory.conifer(_rng(), 1),
-		HighlandPropFactory.broadleaf(_rng()),
-		HighlandPropFactory.bush(_rng()),
+		HighlandPropFactory.broadleaf(_rng(), 0),
+		HighlandPropFactory.broadleaf(_rng(), 1),
+		HighlandPropFactory.birch(_rng()),
+		HighlandPropFactory.dead_tree(_rng()),
+		HighlandPropFactory.shrub(_rng(), false),
+		HighlandPropFactory.shrub(_rng(), true),
+		HighlandPropFactory.herb(_rng(), false),
+		HighlandPropFactory.herb(_rng(), true),
+		HighlandPropFactory.flower(_rng(), HighlandPropFactory.FLOWER_PALETTES[1]),
 		HighlandPropFactory.rock(_rng()),
-		HighlandPropFactory.grass_tuft(_rng()),
+		HighlandPropFactory.grass_tuft(_rng(), true),
+		HighlandPropFactory.grass_tuft(_rng(), false),
 	]
-	var names := ["conifer A", "conifer B", "broadleaf", "bush", "rock", "grass"]
+	var names := ["conifer A", "conifer B", "broadleaf A", "broadleaf B", "birch",
+		"dead snag", "shrub", "berried shrub", "herb", "flowering herb",
+		"flower", "rock", "tall grass", "short grass"]
 	for i in props.size():
 		var m: ArrayMesh = props[i]
 		var tris := 0

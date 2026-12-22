@@ -119,6 +119,50 @@ func add_cylinder(base: Vector3, r_bottom: float, r_top: float, height: float, s
 		add_tri(p3, p2, top, color.lightened(0.08), sway_top, top + Vector3(0.0, 1.0, 0.0), true)
 
 
+## A single tapered blade: wide at the base, a point at the tip, visible from
+## both sides, sway increasing with height. Rectangle quads read as paper strips;
+## a taper is what makes grass look like grass.
+func add_blade(base_l: Vector3, base_r: Vector3, tip: Vector3, color: Color, sway_tip: float) -> void:
+	var n := (base_r - base_l).cross(tip - base_l)
+	if n.length_squared() < 1e-12:
+		return
+	n = n.normalized()
+	var c_base := Color(color.r, color.g, color.b, 0.0)
+	var c_tip := Color(color.r, color.g, color.b, sway_tip)
+	for side in 2:
+		var nn: Vector3 = n if side == 0 else -n
+		_push(base_l, nn, c_base, Vector2(0.0, 1.0))
+		_push(base_r, nn, c_base, Vector2(1.0, 1.0))
+		_push(tip, nn, c_tip, Vector2(0.5, 0.0))
+
+
+## A tapered limb between two arbitrary points — branches, stems, roots.
+## Cylinders alone can only stand straight up, which is why procedural trees
+## look like traffic cones; this is the primitive that fixes that.
+func add_limb(from: Vector3, to: Vector3, r0: float, r1: float, segments: int, color: Color, sway_a: float, sway_b: float) -> void:
+	var axis := to - from
+	var length := axis.length()
+	if length < 1e-4:
+		return
+	var dir := axis / length
+	var up := Vector3.UP if absf(dir.y) < 0.94 else Vector3.RIGHT
+	var side := dir.cross(up).normalized()
+	var side2 := dir.cross(side).normalized()
+	var mid := (from + to) * 0.5
+
+	for i in segments:
+		var a0 := TAU * float(i) / float(segments)
+		var a1 := TAU * float(i + 1) / float(segments)
+		var d0 := side * cos(a0) + side2 * sin(a0)
+		var d1 := side * cos(a1) + side2 * sin(a1)
+		var p0 := from + d0 * r0
+		var p1 := from + d1 * r0
+		var p2 := to + d1 * r1
+		var p3 := to + d0 * r1
+		add_tri(p0, p1, p2, color, sway_b, mid, true)
+		add_tri(p0, p2, p3, color, sway_b, mid, true)
+
+
 ## A jittered low-poly sphere. Rocks, bushes and tree canopies are all blobs.
 func add_blob(center: Vector3, radius: float, segments: int, rings: int, jitter: float, rng: RandomNumberGenerator, color: Color, sway: float) -> void:
 	var grid: Array = []

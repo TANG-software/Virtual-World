@@ -59,8 +59,27 @@ func _ready() -> void:
 	HighlandConfig.quality_changed.connect(_on_quality_changed)
 	HighlandConfig.animations_changed.connect(_on_animations_changed)
 
-	_thread = Thread.new()
-	_thread.start(_generate_in_thread)
+	# The web export is single-threaded: `Thread` never runs the callback, so the
+	# world would sit on the loading screen forever. Step it across frames there.
+	if OS.has_feature("web"):
+		_run_stepped()
+	else:
+		_thread = Thread.new()
+		_thread.start(_generate_in_thread)
+
+
+## Web path: build the heightfield a slice at a time so the loading bar keeps
+## drawing and the tab never looks hung.
+func _run_stepped() -> void:
+	gen = HighlandTerrainGenerator.new()
+	gen.begin()
+	while not gen.step(18):
+		progress_changed.emit(gen.step_progress() * 0.55, "Raising mountains")
+		await get_tree().process_frame
+	progress_changed.emit(0.58, "Carving rivers")
+	await get_tree().process_frame
+	gen.finish()
+	_on_generated()
 
 
 func _generate_in_thread() -> void:
@@ -72,7 +91,7 @@ func _generate_in_thread() -> void:
 
 
 func _on_generated() -> void:
-	if _thread and _thread.is_started():
+	if _thread != null and _thread.is_started():
 		_thread.wait_to_finish()
 
 	_spawn = gen.find_spawn_point()

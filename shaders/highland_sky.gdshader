@@ -83,7 +83,7 @@ void sky() {
 	// Dense at the horizon, exponential falloff upward. This is the read that
 	// makes valleys look misty and mountains look distant.
 	float band = pow(clamp(1.0 - max(up, 0.0), 0.0, 1.0), 7.0);
-	col = mix(col, horizon * 1.06, clamp(band * fog_haze, 0.0, 1.0) * 0.92);
+	col = mix(col, horizon * 1.04, clamp(band * fog_haze, 0.0, 1.0) * 0.70);
 
 	// ---- sun disc + glow -----------------------------------------------
 	float sun_dot = dot(dir, sun_dir);
