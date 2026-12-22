@@ -399,7 +399,7 @@ func _build_touch_controls() -> void:
 	_hud.add_child(_touch_layer)
 
 	# --- joystick (bottom left) ---------------------------------------------
-	_joystick = VirtualJoystick.new()
+	_joystick = PillarJoystick.new()
 	_joystick.name = "Joystick"
 	_joystick.radius = 88.0
 	_joystick.anchor_left = 0.0
@@ -958,7 +958,7 @@ func _detect_touch() -> bool:
 # =============================================================================
 # VIRTUAL JOYSTICK
 # =============================================================================
-class VirtualJoystick extends Control:
+class PillarJoystick extends Control:
 	signal moved(vec: Vector2)
 
 	var radius: float = 88.0
