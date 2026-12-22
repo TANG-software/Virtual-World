@@ -180,11 +180,20 @@ func _boot_summary() -> void:
 					instances += mm.instance_count
 			for child in node.get_children():
 				stack.append(child)
-	print("[Virtual World] ready · %d chunks (%d with collision) · %d prop batches / %d instances · spawn %s · quality %s · touch %s" % [
+	var ponds := 0
+	var rivers := 0
+	if terrain and terrain.water:
+		if terrain.water.pond_root:
+			ponds = terrain.water.pond_root.get_child_count()
+		if terrain.water.river_root:
+			rivers = terrain.water.river_root.get_child_count()
+	print("[Virtual World] ready · %d chunks (%d with collision) · %d prop batches / %d instances · %d rivers / %d ponds · spawn %s · quality %s · touch %s" % [
 		chunks,
 		colliders,
 		props,
 		instances,
+		rivers,
+		ponds,
 		str(terrain.get_spawn_point().round()) if terrain else "?",
 		HighlandConfig.QUALITY_NAMES[HighlandConfig.quality],
 		str(HighlandConfig.wants_touch_controls()),
