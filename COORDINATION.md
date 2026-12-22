@@ -271,3 +271,45 @@ worse than maintaining one. The strengths are complementary:
 Merging them means porting the best of B into A (or the reverse) and deleting the loser.
 That is a deliberate, reviewable change — **not** something to do silently in a parallel
 agent's branch.
+
+
+---
+
+## 9. World D ("Vista") — added after A, B and C
+
+A further complete world, built independently. Following the rule in §0 it was
+**not** merged into A, B or C and nothing was deleted.
+
+| | **World D — "Vista"** |
+| --- | --- |
+| Entry scene | `scenes/vista_world.tscn` |
+| Root script | `scripts/vista/vista_world.gd` |
+| Terrain | `vista_terrain.gd` — finite seeded heightfield, 3 blended regions, LOD chunks with skirts, one `HeightMapShape3D` collider |
+| Water | `vista_hydrology.gd` — pit-filled river routing, carved banks, basin lakes |
+| Sky / fog | `vista_atmosphere.gd` — height fog + volumetric + `FogVolume` + mist sheets + sky shader |
+| Player | `vista_player.gd` (`VistaPlayer`) — first person + fly |
+| Settings | `vista_settings.gd` (autoload `VistaSettings`, inert until a Vista scene boots) |
+| UI | `vista_hud.gd`, `vista_settings_menu.gd`, `vista_touch_controls.gd` |
+| Shaders | `shaders/vista_{terrain,water,foliage,grass,sky,mist}.gdshader` |
+| Test | `godot --headless --path . res://tests/vista_smoke_test.tscn` (31 checks) |
+| Docs | `docs/vista_world.md` |
+
+**Namespacing rules it follows** (so nobody has to guess):
+
+* every file under `scripts/vista/`, every shader `shaders/vista_*`
+* class names prefixed `Vista*` — `VistaTerrain`, `VistaHydrology`,
+  `VistaAtmosphere`, `VistaVegetation`, `VistaPlayer`, `VistaHud`,
+  `VistaSettingsMenu`, `VistaTouchControls`
+* input actions prefixed `vista_`
+* its own config file `user://vista_settings.cfg`
+* the only shared files it edits are `project.godot` (**one** autoload line),
+  `README.md`, `COORDINATION.md` and `docs/vista_world.md`
+
+`VistaSettings` refuses to touch the renderer until `activate(true)` is called by
+a Vista scene, so booting A, B or C can never inherit its MSAA, shadow-atlas or
+render-scale values.
+
+Its differentiator against A, B and C is a **heightmap collider proven identical
+to the rendered mesh** (0.000 m over 40 probes, asserted by the smoke test) and a
+quality system that rebuilds terrain density live. Same caveat as the others:
+nothing here has been seen on a GPU yet.

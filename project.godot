@@ -18,6 +18,7 @@ boot_splash/show_image=false
 [autoload]
 
 GameSettings="*res://scripts/autoload/game_settings.gd"
+VistaSettings="*res://scripts/vista/vista_settings.gd"
 
 [display]
 

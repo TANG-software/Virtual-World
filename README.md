@@ -237,3 +237,28 @@ prefixed `terraced_`, so Worlds A and B are untouched (both re-verified headless
 after it was added). Options that matter for mobile are all in the settings panel:
 quality preset, animations on/off, on-screen controls on/off, fog density, camera
 mode, sensitivity, day-cycle speed and volume.
+
+
+---
+
+## World D ("Vista")
+
+A fourth complete world, added by a later agent without touching A, B or C. It
+lives under `scripts/vista/`, `shaders/vista_*` and the `Vista*` class prefix, with
+its own autoload (`VistaSettings`, inert unless a Vista scene is running) and its
+own settings file (`user://vista_settings.cfg`).
+
+```bash
+godot --path . scenes/vista_world.tscn
+godot --headless --path . res://tests/vista_smoke_test.tscn
+```
+
+Finite seeded worlds of 960-1920 m with three blended regions (plains, stepped
+plateaus, ridged mountains), pit-filled river routing with lakes, and the
+ground-to-sky fog built from height fog + volumetric fog + a `FogVolume` +
+drifting mist sheets + a matching sky shader. Full details, contracts and
+extension rules are in **[docs/vista_world.md](docs/vista_world.md)**.
+
+Its smoke test asserts 31 invariants, including that the collider matches the
+rendered mesh to under 5 cm (currently 0.000 m) and that the world rebuilds
+correctly when the quality tier changes terrain density.
