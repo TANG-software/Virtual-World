@@ -20,7 +20,7 @@ extends RefCounted
 # ------------------------------------------------------------------ palette
 const BARK_DARK := Color(0.157, 0.114, 0.075)
 const BARK_LIGHT := Color(0.318, 0.243, 0.169)
-const BIRCH_BARK := Color(0.847, 0.831, 0.796)
+const BIRCH_BARK := Color(0.784, 0.776, 0.745)
 const BIRCH_MARK := Color(0.235, 0.216, 0.196)
 
 const LEAF_DEEP := Color(0.055, 0.129, 0.055)
@@ -202,10 +202,10 @@ static func grass_clump(rng: RandomNumberGenerator) -> ArrayMesh:
 	var blades := 13
 	for b in blades:
 		var ang := TAU * float(b) / float(blades) + rng.randf_range(-0.35, 0.35)
-		var spread := rng.randf_range(0.10, 0.55)
+		var spread := rng.randf_range(0.14, 0.68)
 		var dir := Vector3(cos(ang) * spread, 1.0, sin(ang) * spread)
 		var height := rng.randf_range(0.38, 1.05)
-		var width := rng.randf_range(0.045, 0.080)
+		var width := rng.randf_range(0.050, 0.090)
 		var curve := Vector3(cos(ang), 0.0, sin(ang)) * rng.randf_range(0.12, 0.38) * height
 		var tip := GRASS_SUN if rng.randf() > 0.26 else DRY_GRASS
 		_blade(st, Vector3(rng.randf_range(-0.09, 0.09), 0.0, rng.randf_range(-0.09, 0.09)),
@@ -339,14 +339,15 @@ static func tree_broadleaf(rng: RandomNumberGenerator) -> ArrayMesh:
 		_tube(st, from, to, 0.09, 0.04, 5, BARK_DARK, BARK_LIGHT)
 
 	var crown := top + Vector3(0.0, height * 0.10, 0.0)
-	var lumps := 5
+	# many small lumps read as leaf mass; a few big ones read as broccoli
+	var lumps := 9
 	for i in lumps:
-		var ang := TAU * float(i) / float(lumps) + rng.randf_range(-0.5, 0.5)
-		var dist := rng.randf_range(0.2, 1.35)
-		var c := crown + Vector3(cos(ang) * dist, rng.randf_range(-0.35, 1.05), sin(ang) * dist)
-		var r := rng.randf_range(1.05, 1.75)
-		var hi := LEAF_MID.lerp(LEAF_SUN, rng.randf_range(0.35, 0.9))
-		_blob(st, c, r, 6, 3, LEAF_DEEP, hi, 0.24, rng, Vector3(1.0, 0.86, 1.0))
+		var ang := TAU * float(i) / float(lumps) + rng.randf_range(-0.7, 0.7)
+		var dist := rng.randf_range(0.15, 1.55)
+		var c := crown + Vector3(cos(ang) * dist, rng.randf_range(-0.55, 1.25), sin(ang) * dist)
+		var r := rng.randf_range(0.62, 1.15)
+		var hi := LEAF_MID.lerp(LEAF_SUN, rng.randf_range(0.35, 1.0))
+		_blob(st, c, r, 6, 3, LEAF_DEEP, hi, 0.34, rng, Vector3(1.0, 0.84, 1.0))
 	return _commit(st)
 
 
@@ -384,17 +385,17 @@ static func tree_birch(rng: RandomNumberGenerator) -> ArrayMesh:
 		var p := Vector3(0.0, height * t * 0.92, 0.0) + lean * t
 		var c0 := BIRCH_BARK if i % 2 == 1 else BIRCH_MARK.lerp(BIRCH_BARK, 0.55)
 		var c1 := BIRCH_BARK if i % 2 == 0 else BIRCH_MARK.lerp(BIRCH_BARK, 0.55)
-		_tube(st, prev, p, lerpf(0.17, 0.05, float(i - 1) / float(sections)),
-			lerpf(0.17, 0.05, t), 6, c0, c1)
+		_tube(st, prev, p, lerpf(0.125, 0.04, float(i - 1) / float(sections)),
+			lerpf(0.125, 0.04, t), 6, c0, c1)
 		prev = p
 
 	var crown := prev + Vector3(0.0, height * 0.10, 0.0)
-	for i in 5:
-		var ang := TAU * float(i) / 5.0 + rng.randf_range(-0.6, 0.6)
-		var dist := rng.randf_range(0.15, 1.05)
-		var c := crown + Vector3(cos(ang) * dist, rng.randf_range(-0.30, 1.05), sin(ang) * dist)
-		var r := rng.randf_range(0.95, 1.55)
-		_blob(st, c, r, 6, 3, LEAF_MID, LEAF_SUN.lightened(0.12), 0.26, rng,
+	for i in 7:
+		var ang := TAU * float(i) / 7.0 + rng.randf_range(-0.7, 0.7)
+		var dist := rng.randf_range(0.12, 1.15)
+		var c := crown + Vector3(cos(ang) * dist, rng.randf_range(-0.40, 1.15), sin(ang) * dist)
+		var r := rng.randf_range(0.60, 1.05)
+		_blob(st, c, r, 6, 3, LEAF_MID, LEAF_SUN.lightened(0.12), 0.34, rng,
 			Vector3(1.0, 0.9, 1.0))
 	return _commit(st)
 

@@ -26,7 +26,7 @@ const CHUNK_SIZE := 128.0
 ## Species table. `tries` is the number of candidate positions sampled per chunk at
 ## density 1.0; `range_m` is how far away the patch is still drawn.
 const SPECIES := {
-	"grass": {"tries": 900.0, "range_m": 115.0, "shadow": false, "density": "grass_density"},
+	"grass": {"tries": 260.0, "range_m": 130.0, "shadow": false, "density": "grass_density"},
 	"flower": {"tries": 480.0, "range_m": 105.0, "shadow": false, "density": "flower_density"},
 	"herb": {"tries": 260.0, "range_m": 95.0, "shadow": false, "density": "herb_density"},
 	"shrub": {"tries": 90.0, "range_m": 300.0, "shadow": true, "density": "shrub_density"},
@@ -45,6 +45,8 @@ var _forest_noise: FastNoiseLite
 var _meadow_noise: FastNoiseLite
 var _built := false
 var _snow_line := 240.0
+## The dense grass that follows the player (see baseworld_grass_ring.gd).
+var grass_ring: BaseWorldGrassRing
 
 ## Placement self-check, filled while scattering and read by tools/baseworld_test.gd.
 ## MultiMesh buffers cannot be read back on a headless (dummy) renderer, so the plants
@@ -81,7 +83,26 @@ func build_async(p_data: BaseWorldTerrainData) -> void:
 	_build_meshes()
 	_build_materials()
 	await _scatter_all()
+	_build_grass_ring()
 	_built = true
+
+
+## Grass within walking distance is a dense ring around the player rather than part of
+## the chunk scatter: a chunk holds a few hundred clumps, the ring holds 7000 in 55 m.
+func _build_grass_ring() -> void:
+	if grass_ring != null:
+		grass_ring.queue_free()
+	grass_ring = BaseWorldGrassRing.new()
+	grass_ring.name = "GrassRing"
+	add_child(grass_ring)
+	grass_ring.setup(data, null, _meshes["grass"], _materials["grass"])
+
+
+func set_player(p_player: Node3D) -> void:
+	if grass_ring != null:
+		grass_ring.setup(data, p_player, _meshes["grass"], _materials["grass"])
+		grass_ring.set_density(_density("grass_density"))
+		grass_ring.set_enabled(_density("grass_density") > 0.01)
 
 
 # ------------------------------------------------------------------ assets
@@ -459,9 +480,16 @@ func on_baseworld_settings(kind: String) -> void:
 		"quality":
 			if _built:
 				_scatter_all()
+			_refresh_grass_ring()
 			_refresh_animation_flag()
 		"animations":
 			_refresh_animation_flag()
+
+
+func _refresh_grass_ring() -> void:
+	if grass_ring != null:
+		grass_ring.set_density(_density("grass_density"))
+		grass_ring.set_enabled(_density("grass_density") > 0.01)
 
 
 func _refresh_animation_flag() -> void:

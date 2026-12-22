@@ -333,6 +333,7 @@ A–D and nothing was deleted.
 | UI | `baseworld_hud.gd`, `baseworld_settings_panel.gd`, `baseworld_touch_controls.gd` |
 | Shaders | `shaders/baseworld_{terrain,water,sky,foliage}.gdshader` |
 | Flora | `baseworld_flora_meshes.gd` — procedural grass, flowers, herbs, shrubs, reeds, 3 tree species, boulders |
+| Grass ring | `baseworld_grass_ring.gd` — dense 45 m MultiMesh that follows the player |
 | Test | `godot --headless --path . --script tools/baseworld_test.gd` |
 | Docs | `docs/baseworld_world.md` |
 

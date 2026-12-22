@@ -325,8 +325,9 @@ rivers and ringed by sea. Two details that set it apart:
 * **Flora that is actually grown.** Grass clumps, meadow flowers, herbs, flowering
   shrubs, reeds on the wet margins, three tree species (broadleaf, birch, conifer) split
   by altitude and moisture, and boulders — all generated as geometry with baked vertex
-  colour ramps, about 76 000 instances in a 1536 m world at High, each verified to stand
-  on the ground and out of the water.
+  colour ramps, about 59 000 instances in a 1536 m world at High, each verified to stand
+  on the ground and out of the water — plus a dense 45 m grass ring that follows the
+  player, so the ground underfoot reads as a meadow rather than scattered tufts.
 * **Ponds.** Hollows are found, scooped into bowls with a flat floor and given a water
   surface taken from the bed that actually exists, so the water never cuts into a bank.
 

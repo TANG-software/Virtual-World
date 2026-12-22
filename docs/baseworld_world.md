@@ -72,9 +72,18 @@ colours (dark at the base, sunlit at the tip), and every mesh is deliberately ir
 | birch | 180 | mid altitude, damp |
 | boulder | 42 | steep ground and altitude, where nothing else grows |
 
-A 1536 m world at the High preset places about **76 000 plants**: 40 k grass clumps,
-9.7 k flowers, 11.3 k herbs, 4.3 k shrubs, 8.9 k trees, 1.8 k boulders. Placement is
-verified at scatter time — 0 plants off the ground, 0 in water, worst sink 0.18 m.
+A 1536 m world at the High preset places about **59 000 plants**: 48 k in the chunk
+scatter (11 k grass clumps, 9.7 k flowers, 11.3 k herbs, 4.3 k shrubs, 8.9 k trees,
+1.8 k boulders) plus a **dense grass ring of 11 200 clumps that follows the player**.
+
+The ring matters: chunk grass can only afford a few hundred clumps per 128 m square, so
+it reads as scattered tufts. `baseworld_grass_ring.gd` keeps a 45 m disc of 14 000
+clumps (scaled by the quality preset) re-filled whenever the player crosses an 8 m cell,
+a slice per frame so walking never stutters. That is what makes the ground underfoot
+look like a meadow instead of a lawn of polka dots.
+
+Placement is verified at scatter time — 0 plants off the ground, 0 in water, worst
+sink 0.18 m.
 
 Wind is in the vertex shader: bend scales with height above the instance origin, so
 trunks stay planted while canopies sway, and per-instance custom data carries the phase,
@@ -193,8 +202,9 @@ World E did not break Worlds A–D.
 * Vegetation scattering is the slowest part of the load (about 2 s of the 4.5 s at
   High). It is spread across frames and the progress bar follows it; density is the
   first thing to cut for a weak phone.
-* Grass is instanced, not camera-relative: 115 m visibility keeps it affordable, but a
-  future pass could stream a dense ring around the player for a AAA look.
+* The chunk grass uses a 130 m visibility range; the near field is covered by the
+  player-following ring described above. Flowers, herbs and reeds are chunk instanced
+  with tighter ranges (95-170 m).
 
 ## Where the next layer goes
 

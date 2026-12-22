@@ -142,6 +142,9 @@ func _finish_world(generated: BaseWorldTerrainData) -> void:
 	if auto_spawn and player != null:
 		player.setup(terrain, water, data.find_spawn_point())
 
+	if vegetation != null and player != null:
+		vegetation.set_player(player)
+
 	if hud != null:
 		hud.bind_player(player)
 		hud.bind_sky(sky)

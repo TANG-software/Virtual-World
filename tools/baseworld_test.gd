@@ -165,7 +165,20 @@ func _run_checks() -> void:
 		print("  FAIL plants are growing in water")
 		failures += 1
 
-	# 8. settings round trip (static class, so it is loaded by path in tool scripts)
+	# 8. the dense grass ring that follows the player
+	var ring = veg.grass_ring
+	if ring != null and ring.multimesh != null:
+		print("grass ring: %d clumps, radius %.0f m, refilling=%s" % [
+			ring.multimesh.instance_count, ring.radius, str(ring._refilling)
+		])
+		if ring.multimesh.instance_count < 1000:
+			print("  FAIL grass ring is empty")
+			failures += 1
+	else:
+		print("  FAIL grass ring missing")
+		failures += 1
+
+	# 9. settings round trip (static class, so it is loaded by path in tool scripts)
 	var settings_script = load("res://scripts/baseworld/baseworld_settings.gd")
 	settings_script.bootstrap()
 	settings_script.set_quality(0)
