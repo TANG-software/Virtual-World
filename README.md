@@ -495,3 +495,94 @@ gates on `Engine.getMissingFeatures()` and then tries to register a service
 worker — which throws on a `file://` page and silently never starts the game.
 
 Landscape is the intended orientation; portrait shows a rotate hint.
+
+---
+
+## Forest realism pass (World B) and the 100 m render budget
+
+World B's vegetation was rebuilt to match the four reference photographs: a dense
+temperate rainforest with a closed canopy, bare mossy conifer trunks, white
+birches, arching sword ferns, mossy fallen logs and a clear gravel-bar river.
+
+### The render budget is the design
+
+The project draws **100 m** and nothing further. That single constraint changes
+everything: a sparse world seen far away never looks like a forest, but a dense
+world seen 100 m deep does. So the whole budget goes into the near field.
+
+| Layer | Cull |
+| --- | --- |
+| Terrain chunks | 100 m (`view_distance`, LOD bands `[42, 68, 92, 118]`) |
+| Flora patches | 100 m, freed at 135 m |
+| Rivers, lakes, ponds | 130 m (`visibility_range_end`) |
+| Ocean backdrop | 320 m |
+| Fog | density 0.0135 — about 73 % opaque at 100 m, so the cut dissolves |
+
+### Patch streaming
+
+The flora no longer scatters one enormous disc. It builds **32 m patches** on
+demand and frees them out of range. About 43 patches exist at once instead of the
+whole map, which is what lets each patch be genuinely dense. Patches are rebuilt
+deterministically from their coordinate and the world seed, so walking away and
+back reproduces exactly the same forest.
+
+Two LODs per species: full geometry inside 40 m, roughly a third of the triangles
+beyond, plus a coarser candidate grid and 55 % density out there.
+
+| Species | tris near | tris far |
+| --- | --- | --- |
+| conifer | 390 | 60 |
+| birch | 314 | 98 |
+| broadleaf | 234 | 100 |
+| fern | 180 | 20 |
+| shrub | 140 | 72 |
+| reed | 72 | 72 |
+| grass | 14 | 8 |
+| wildflower | 30 | 26 |
+| log | 104 | 35 |
+| boulder | 64 | 36 |
+
+### Species
+
+* **Conifer** — tall straight trunk, bare and mossy for the lower third, then
+  stacked drooping needle whorls with branch tips breaking the silhouette.
+* **Birch** — slim pale trunk with dark lenticel bands, light airy crown.
+* **Broadleaf** — multi-stem, arching, bright green: the mid-layer understory.
+* **Sword fern** — arching fronds with paired leaflets; the dominant ground plant.
+* **Salal shrub**, **meadow grass**, **wildflower**, **reed**, **lily pad**.
+* **Fallen log** — bowed, broken ends, moss on the upper faces.
+* **Boulder** — irregular, moss on the crowns.
+
+Moss is baked into vertex colours on trunk feet, log tops and boulder crowns. It
+is the cheapest cue that says "wet temperate forest".
+
+### Solid, not floating
+
+Placement height comes from a 3 m interpolated grid with a precomputed gradient
+grid for slope. Where the grid's curvature says the real surface has moved —
+terrace steps, river banks — it re-samples the true terrain height. Plants are
+tilted onto the slope they stand on, and every species is sunk below the surface
+by a few centimetres so no base can show a gap.
+
+The diagnostic audits this and must stay near zero:
+
+```
+plants 10837   3 floating, 0 underwater, 0 on cliffs
+```
+
+### Ground and water
+
+The terrain shader gained forest-floor duff and moss under the canopy, and pale
+river shingle bars where flat ground meets water. River water is clearer and
+greener so the gravel reads through it.
+
+### Two bugs worth knowing
+
+1. **Half the world had no geometry.** `terrain_system.gd` built its chunk grid
+   over `0..chunks_per_side` while the height function is centred on the origin,
+   so the whole −X/−Z half of the world was empty. It was invisible until the
+   view distance dropped to 100 m and the visible chunk count came back as 2
+   instead of 8. Any world that streams from a centre point should use
+   `for c in range(-half, half)`.
+2. **Everything floated.** The flora's `sink` values were positive, which lifts a
+   plant above the ground. They must be negative.

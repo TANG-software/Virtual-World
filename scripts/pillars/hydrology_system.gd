@@ -56,6 +56,11 @@ signal hydrology_ready
 @export var max_lakes: int = 7
 
 @export_group("Ocean")
+## Water stops drawing here, matching the terrain and flora cull. The ocean is
+## the backdrop and keeps going a little further so the coast never shows a seam.
+@export var water_cull_distance: float = 130.0
+@export var ocean_cull_distance: float = 320.0
+
 @export var ocean_enabled: bool = true
 ## Ocean plane edge length as a multiple of the world size.
 @export var ocean_extent: float = 3.2
@@ -274,8 +279,15 @@ func _apply_material_quality() -> void:
 		pond_material.set_shader_parameter("foam_amount", 0.55)
 		pond_material.set_shader_parameter("foam_distance", 1.0)
 		pond_material.set_shader_parameter("roughness_min", 0.03)
-		pond_material.set_shader_parameter("shallow_color", Color(0.26, 0.42, 0.34))
+		pond_material.set_shader_parameter("shallow_color", Color(0.30, 0.44, 0.34))
 		pond_material.set_shader_parameter("deep_color", Color(0.07, 0.16, 0.14))
+
+	# Rivers in the reference photographs are shallow and clear: you read the
+	# gravel through the water. Higher clarity, lower absorption.
+	if water_material != null:
+		water_material.set_shader_parameter("clarity", 1.35)
+		water_material.set_shader_parameter("shallow_color", Color(0.34, 0.50, 0.44))
+		water_material.set_shader_parameter("deep_color", Color(0.09, 0.20, 0.20))
 
 
 func _set_uniform_all(param: String, value: Variant) -> void:
@@ -675,6 +687,7 @@ func _build_lake_mesh(x: float, z: float, radius: float, surface_h: float) -> vo
 	mi.material_override = water_material
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mi.visibility_range_end = water_cull_distance
 	add_child(mi)
 
 
@@ -743,6 +756,7 @@ func _build_river_mesh(river: River) -> void:
 	mi.material_override = water_material
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mi.visibility_range_end = water_cull_distance
 	add_child(mi)
 	river.node = mi
 
@@ -881,6 +895,7 @@ func _build_pond_mesh(x: float, z: float, radius: float, surface_h: float) -> vo
 	mi.material_override = pond_material if pond_material != null else water_material
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mi.visibility_range_end = water_cull_distance
 	add_child(mi)
 
 
@@ -925,6 +940,7 @@ func _build_ocean() -> void:
 	_ocean.material_override = ocean_material
 	_ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ocean.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	_ocean.visibility_range_end = ocean_cull_distance
 	add_child(_ocean)
 
 

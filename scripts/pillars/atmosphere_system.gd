@@ -49,13 +49,15 @@ signal time_changed(hours: float)
 ## Master fog strength multiplier, 0..2. This is what the player slider drives.
 @export var fog_density_scale: float = 1.0
 ## Ground-level volumetric fog density.
-@export var volumetric_density: float = 0.035
+@export var volumetric_density: float = 0.016
 ## Altitude (metres) above which the volumetric fog has fully thinned out.
-@export var fog_ceiling: float = 190.0
+@export var fog_ceiling: float = 120.0
 ## How fast density falls off above `fog_ceiling`. Higher = sharper ceiling.
 @export var fog_falloff: float = 0.055
 ## Depth-fog density: the haze that swallows distant ridges.
-@export var depth_fog_density: float = 0.0028
+## Tuned for the 100 m render distance: at 100 m about three quarters of the
+## view is fog, so the terrain cut-off dissolves instead of showing an edge.
+@export var depth_fog_density: float = 0.0135
 ## Height where depth fog starts thinning.
 @export var depth_fog_height: float = 55.0
 @export var depth_fog_height_density: float = 0.012

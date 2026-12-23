@@ -77,13 +77,15 @@ const TERRAIN_VERSION := 1
 ## Vertex counts per chunk edge for LOD 0, 1, 2, 3. Must be descending.
 @export var lod_resolutions: PackedInt32Array = PackedInt32Array([33, 17, 9, 5])
 ## Distance in metres at which each LOD hands over to the next.
-@export var lod_distances: PackedFloat32Array = PackedFloat32Array([150.0, 330.0, 620.0, 1600.0])
+@export var lod_distances: PackedFloat32Array = PackedFloat32Array([42.0, 68.0, 92.0, 118.0])
 ## Multiplier on every LOD distance. <1 = less detail sooner (faster), >1 = sharper.
 @export var lod_bias: float = 1.0
-## Hard cut-off; chunks past this are hidden entirely.
-@export var view_distance: float = 1400.0
+## Hard cut-off; chunks past this are hidden entirely. The project render
+## distance is 100 m: the forest fills the view, so nothing is gained by drawing
+## further and everything is lost in frame time.
+@export var view_distance: float = 100.0
 ## Chunks closer than this get a physics body.
-@export var collision_radius: float = 168.0
+@export var collision_radius: float = 120.0
 ## Milliseconds of chunk building allowed per frame (keeps mobile at 60 fps).
 @export var build_budget_ms: float = 4.0
 ## Set false to freeze streaming (used by screenshots / tests).
@@ -479,7 +481,17 @@ func chunk_origin(coord: Vector2i) -> Vector3:
 	return Vector3(float(coord.x) * chunk_size, 0.0, float(coord.y) * chunk_size)
 
 
+## Optional streaming focus, used by tools and tests that have no camera.
+var focus_override: Vector3 = Vector3(INF, 0.0, 0.0)
+
+
+func set_focus(pos: Vector3) -> void:
+	focus_override = pos
+
+
 func _focus_position() -> Vector3:
+	if is_finite(focus_override.x):
+		return focus_override
 	var cam := get_viewport().get_camera_3d()
 	if cam != null:
 		return cam.global_position
@@ -538,8 +550,13 @@ func _lod_for_distance(d: float) -> int:
 
 
 func _create_chunk_nodes() -> void:
-	for cz in range(chunks_per_side):
-		for cx in range(chunks_per_side):
+	# The height function is centred on the origin (the coast falloff uses
+	# max(|x|,|z|)), so the chunk grid must be centred too. It used to run
+	# 0..chunks_per_side, which silently left the whole -X/-Z half of the world
+	# with no geometry at all.
+	var half_chunks := chunks_per_side / 2
+	for cz in range(-half_chunks, half_chunks):
+		for cx in range(-half_chunks, half_chunks):
 			var coord := Vector2i(cx, cz)
 			var c := Chunk.new()
 			c.coord = coord

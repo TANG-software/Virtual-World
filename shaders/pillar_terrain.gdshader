@@ -21,6 +21,11 @@ uniform vec3 col_rock : source_color = vec3(0.337, 0.325, 0.310);
 uniform vec3 col_rock_dark : source_color = vec3(0.180, 0.176, 0.180);
 uniform vec3 col_snow : source_color = vec3(0.937, 0.949, 0.980);
 uniform vec3 col_sand : source_color = vec3(0.741, 0.678, 0.514);
+// Pale river shingle: the gravel bars in the reference photographs.
+uniform vec3 col_shingle : source_color = vec3(0.792, 0.769, 0.706);
+// Leaf litter and bare earth under a closed canopy.
+uniform vec3 col_duff : source_color = vec3(0.196, 0.153, 0.106);
+uniform vec3 col_moss : source_color = vec3(0.196, 0.302, 0.145);
 uniform vec3 col_mud : source_color = vec3(0.278, 0.243, 0.180);
 
 uniform float snow_start = 168.0;
@@ -28,7 +33,9 @@ uniform float snow_blend = 52.0;
 uniform float tree_line = 132.0;
 uniform float water_level = 0.0;
 uniform float wet_band = 2.2;
-uniform float sand_band = 1.6;
+uniform float sand_band = 2.6;
+uniform float duff_amount = 0.55;
+uniform float moss_amount = 0.35;
 
 uniform float detail_scale = 0.055;
 uniform float macro_scale = 0.006;
@@ -139,9 +146,24 @@ void fragment() {
 	snow *= 0.82 + 0.18 * fbm3(wpos.xz * 0.35);
 	albedo = mix(albedo, col_snow, snow);
 
-	// ---- shoreline sand and river banks ---------------------------------
+	// ---- forest floor: duff and moss under the canopy --------------------
+	// A broad noise stands in for canopy cover. Flat ground under it turns to
+	// leaf litter instead of meadow grass, which is what the photographs show.
+	float canopy = smoothstep(0.40, 0.72, fbm5(wpos.xz * 0.0085));
+	float flatness = 1.0 - smoothstep(0.10, 0.34, slope);
+	float duff = canopy * flatness;
+	albedo = mix(albedo, col_duff, duff * duff_amount);
+	// Moss prefers the shaded, damp, flat spots and the cracks in rock.
+	float moss = smoothstep(0.55, 0.85, meso) * (duff * 0.8 + rock_mask * 0.25);
+	albedo = mix(albedo, col_moss, clamp(moss, 0.0, 1.0) * moss_amount);
+
+	// ---- shoreline: pale shingle bars where the ground meets water ------
 	float shore = 1.0 - smoothstep(water_level, water_level + sand_band, height);
 	albedo = mix(albedo, col_sand, shore * 0.9);
+	// Flat, low, near-water ground is gravel rather than sand.
+	float bar = (1.0 - smoothstep(water_level + 0.4, water_level + sand_band * 0.8, height))
+			* flatness;
+	albedo = mix(albedo, col_shingle, bar * 0.85);
 
 	float wet = smoothstep(0.02, 0.55, bank);
 	albedo = mix(albedo, col_mud, wet * 0.85);

@@ -14,6 +14,12 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	print("=== VIRTUAL WORLD DIAGNOSTIC ===")
 
+	# A camera so terrain streaming centres on the spawn rather than on (0,0,0).
+	var cam := Camera3D.new()
+	cam.position = Vector3(0.0, 80.0, 0.0)
+	add_child(cam)
+	cam.make_current()
+
 	var terrain := TerrainSystem.new()
 	add_child(terrain)
 	terrain.setup(20261222)
@@ -98,6 +104,7 @@ func _ready() -> void:
 
 	# --- spawn --------------------------------------------------------------
 	var spawn := terrain.find_spawn_point()
+	terrain.set_focus(spawn)
 	var slope := terrain.get_slope(spawn.x, spawn.z)
 	print("spawn point                (%.1f, %.1f, %.1f)" % [spawn.x, spawn.y, spawn.z])
 	print("spawn slope                %.3f  (walkable if < 0.22)" % slope)
@@ -129,7 +136,7 @@ func _ready() -> void:
 	add_child(flora)
 	flora.setup(terrain, atm, hydro)
 	flora.populate(spawn)
-	flora.flush()
+	flora.flush_all(spawn)
 	var flora_ms := Time.get_ticks_msec() - t5
 	print("%-26s %d ms" % ["flora (full)", flora_ms])
 	print("%-26s %.1f ms/frame -> %d frames" % ["  spread over frames at",
@@ -148,7 +155,8 @@ func _ready() -> void:
 	var mesh_stats: Dictionary = flora.get_mesh_stats()
 	var total_tris := 0
 	for k in mesh_stats:
-		total_tris += int(mesh_stats[k])
+		var pair: Array = mesh_stats[k]
+		total_tris += int(pair[0])
 	if mesh_stats.is_empty():
 		print("%-26s n/a (headless has no mesh surfaces)" % ["tris per plant mesh"])
 	else:

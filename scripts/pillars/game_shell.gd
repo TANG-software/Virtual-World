@@ -27,14 +27,14 @@ const DEFAULT_SEED := 20261222
 
 ## Preset table. Index == preset id. Index 4 is "Custom" and is not listed here.
 const PRESETS := [
-	{"name": "Low", "tier": 0, "view": 420.0, "lod": 0.55, "msaa": 0,
-		"render": 0.72, "fog": 0.8, "grass": 0.30},
-	{"name": "Medium", "tier": 1, "view": 760.0, "lod": 0.78, "msaa": 0,
-		"render": 0.85, "fog": 0.95, "grass": 0.60},
-	{"name": "High", "tier": 2, "view": 1150.0, "lod": 1.00, "msaa": 1,
+	{"name": "Low", "tier": 0, "view": 70.0, "lod": 0.55, "msaa": 0,
+		"render": 0.72, "fog": 0.90, "grass": 0.40},
+	{"name": "Medium", "tier": 1, "view": 85.0, "lod": 0.78, "msaa": 0,
+		"render": 0.85, "fog": 0.95, "grass": 0.70},
+	{"name": "High", "tier": 2, "view": 100.0, "lod": 1.00, "msaa": 1,
 		"render": 1.00, "fog": 1.00, "grass": 1.00},
-	{"name": "Ultra", "tier": 3, "view": 1500.0, "lod": 1.25, "msaa": 2,
-		"render": 1.00, "fog": 1.10, "grass": 1.25},
+	{"name": "Ultra", "tier": 3, "view": 100.0, "lod": 1.25, "msaa": 2,
+		"render": 1.00, "fog": 1.05, "grass": 1.20},
 ]
 const PRESET_CUSTOM := 4
 
@@ -51,7 +51,7 @@ var world_seed: int = DEFAULT_SEED
 var settings: Dictionary = {
 	"preset": 2,
 	"quality_tier": 2,
-	"view_distance": 1150.0,
+	"view_distance": 100.0,
 	"lod_bias": 1.0,
 	"msaa": 1,
 	"render_scale": 1.0,
@@ -191,6 +191,10 @@ func _build_world() -> void:
 	props.name = "Props"
 	props.tree_count = 0
 	props.grass_count = 0
+	# Rocks live inside the same 100 m bubble as everything else.
+	props.scatter_radius = 115.0
+	props.grass_radius = 60.0
+	props.refresh_distance = 55.0
 	add_child(props)
 	props.setup(terrain, atmosphere)
 
@@ -308,8 +312,10 @@ func _apply_graphics() -> void:
 
 	# --- vegetation ----------------------------------------------------------
 	# One slider drives both the flora layer and the rock scatterer, so the
-	# player sees a single "vegetation density" control.
+	# player sees a single "vegetation density" control. The flora culls at the
+	# same distance as the terrain, which is what keeps the two edges aligned.
 	if flora != null:
+		flora.set_view_distance(float(settings["view_distance"]))
 		flora.set_quality(tier, bool(settings["animations"]),
 				float(settings["grass_density"]))
 	if props != null:
@@ -673,7 +679,7 @@ func _build_settings_panel() -> void:
 			int(settings["preset"]), _on_preset_selected)
 	_add_slider(col, "Render scale", 0.5, 1.0, 0.05, float(settings["render_scale"]),
 			_on_render_scale)
-	_add_slider(col, "View distance", 300.0, 1600.0, 20.0, float(settings["view_distance"]),
+	_add_slider(col, "Render distance", 50.0, 140.0, 5.0, float(settings["view_distance"]),
 			_on_view_distance)
 	_add_slider(col, "Fog density", 0.0, 2.0, 0.05, float(settings["fog_density"]),
 			_on_fog_density)
@@ -956,7 +962,7 @@ func _on_new_seed() -> void:
 
 func _on_reset() -> void:
 	settings = {
-		"preset": 2, "quality_tier": 2, "view_distance": 1150.0, "lod_bias": 1.0,
+		"preset": 2, "quality_tier": 2, "view_distance": 100.0, "lod_bias": 1.0,
 		"msaa": 1, "render_scale": 1.0, "fog_density": 1.0, "grass_density": 1.0,
 		"shadows": true, "touch_controls": _is_touch_device, "touch_opacity": 0.55,
 		"animations": true, "day_cycle": true, "wind": true, "water_flow": true,
