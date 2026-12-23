@@ -33,7 +33,7 @@ uniform float translucency = 0.35;
 uniform float normal_up = 0.0;
 
 // Ambient floor so no plant can ever go fully black.
-uniform float ambient_floor = 0.07;
+uniform float ambient_floor = 0.42;
 
 varying vec3 wpos;
 varying float vsway;
@@ -86,5 +86,5 @@ void fragment() {
 	// A little light bleeding through leaves when the sun is behind them.
 	// BACKLIGHT is a Forward+ feature; EMISSION gives the same read everywhere
 	// and doubles as the ambient floor.
-	EMISSION = ALBEDO * (ambient_floor + translucency * 0.10);
+	EMISSION = ALBEDO * (ambient_floor + translucency * 0.22);
 }

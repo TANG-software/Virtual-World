@@ -76,7 +76,7 @@ func _build_lights() -> void:
 	sun.directional_shadow_split_3 = 0.45
 	sun.shadow_bias = 0.05
 	sun.shadow_normal_bias = 1.2
-	sun.shadow_blur = 1.2
+	sun.shadow_blur = 1.6
 	sun.light_angular_distance = 0.6
 	add_child(sun)
 
@@ -197,10 +197,13 @@ func _update(hours: float) -> void:
 	env.fog_light_color = fog_col
 	env.volumetric_fog_albedo = fog_col.lightened(0.15)
 
-	env.fog_density = BASE_FOG_DENSITY * fog_amount * lerpf(1.35, 1.0, day)
+	# Fog density is tied to the render distance: the far plane has to be fully
+	# hazed out, or the player watches the world end in a hard edge.
+	var fog_base := float(HighlandConfig.q("fog_for_view", BASE_FOG_DENSITY))
+	env.fog_density = fog_base * fog_amount * lerpf(1.30, 1.0, day)
 	env.fog_light_energy = lerpf(0.35, 0.95, day)
 
-	env.ambient_light_energy = lerpf(0.18, 0.72, day)
+	env.ambient_light_energy = lerpf(0.22, 0.95, day)
 	env.tonemap_exposure = lerpf(1.25, 1.0, day)
 
 

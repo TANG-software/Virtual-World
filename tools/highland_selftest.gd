@@ -254,13 +254,16 @@ func _check_materials() -> void:
 		HighlandPropFactory.herb(_rng(), false),
 		HighlandPropFactory.herb(_rng(), true),
 		HighlandPropFactory.flower(_rng(), HighlandPropFactory.FLOWER_PALETTES[1]),
+		HighlandPropFactory.fern(_rng(), true),
+		HighlandPropFactory.fern(_rng(), false),
+		HighlandPropFactory.fallen_log(_rng()),
 		HighlandPropFactory.rock(_rng()),
 		HighlandPropFactory.grass_tuft(_rng(), true),
 		HighlandPropFactory.grass_tuft(_rng(), false),
 	]
 	var names := ["conifer A", "conifer B", "broadleaf A", "broadleaf B", "birch",
 		"dead snag", "shrub", "berried shrub", "herb", "flowering herb",
-		"flower", "rock", "tall grass", "short grass"]
+		"flower", "fern", "small fern", "fallen log", "rock", "tall grass", "short grass"]
 	for i in props.size():
 		var m: ArrayMesh = props[i]
 		var tris := 0

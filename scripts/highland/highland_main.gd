@@ -187,6 +187,26 @@ func _boot_summary() -> void:
 			ponds = terrain.water.pond_root.get_child_count()
 		if terrain.water.river_root:
 			rivers = terrain.water.river_root.get_child_count()
+	var near_trees := 0
+	var near_ferns := 0
+	if terrain and terrain.vegetation:
+		var sp := terrain.get_spawn_point()
+		near_trees = terrain.vegetation.count_near(HighlandVegetation.Kind.CONIFER_A, sp, 150.0) 			+ terrain.vegetation.count_near(HighlandVegetation.Kind.CONIFER_B, sp, 150.0) 			+ terrain.vegetation.count_near(HighlandVegetation.Kind.BROADLEAF_A, sp, 150.0) 			+ terrain.vegetation.count_near(HighlandVegetation.Kind.BROADLEAF_B, sp, 150.0) 			+ terrain.vegetation.count_near(HighlandVegetation.Kind.BIRCH, sp, 150.0)
+		near_ferns = terrain.vegetation.count_near(HighlandVegetation.Kind.FERN_LARGE, sp, 150.0)
+	var sp2 := terrain.get_spawn_point() if terrain else Vector3.ZERO
+	var all_con := terrain.vegetation.count_near(HighlandVegetation.Kind.CONIFER_A, sp2, 1.0e6) if terrain and terrain.vegetation else -1
+	var dens := terrain.get_generator().moisture_at(sp2.x, sp2.z) if terrain and terrain.get_generator() else -1.0
+	if terrain and terrain.vegetation:
+		var c := terrain.vegetation.counts
+		print("[Virtual World] species: " + ", ".join(PackedStringArray([
+			"conifer=%d" % int(c.get(HighlandVegetation.Kind.CONIFER_A,0) + c.get(HighlandVegetation.Kind.CONIFER_B,0)),
+			"broadleaf=%d" % int(c.get(HighlandVegetation.Kind.BROADLEAF_A,0) + c.get(HighlandVegetation.Kind.BROADLEAF_B,0)),
+			"birch=%d" % int(c.get(HighlandVegetation.Kind.BIRCH,0)),
+			"fern=%d" % int(c.get(HighlandVegetation.Kind.FERN_LARGE,0) + c.get(HighlandVegetation.Kind.FERN_SMALL,0)),
+			"shrub=%d" % int(c.get(HighlandVegetation.Kind.SHRUB_BARE,0) + c.get(HighlandVegetation.Kind.SHRUB_BERRY,0)),
+			"log=%d" % int(c.get(HighlandVegetation.Kind.LOG,0)),
+		])))
+	print("[Virtual World] near spawn: %d trees, %d ferns within 150 m" % [near_trees, near_ferns])
 	print("[Virtual World] ready · %d chunks (%d with collision) · %d prop batches / %d instances · %d rivers / %d ponds · spawn %s · quality %s · touch %s" % [
 		chunks,
 		colliders,

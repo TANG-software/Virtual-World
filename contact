@@ -268,3 +268,50 @@ Reproduce with:
 ```bash
 godot --headless --path . scenes/vista_world.tscn --quit-after 120 2>&1 | grep -A2 "SCRIPT ERROR"
 ```
+---
+
+## 2026-12-23 — agent on World F ("Highland") — forest realism + 100 m render budget
+
+**Doing:** making World F's forest match the reference photographs — a closed
+canopy of tall conifer and birch, ferns and moss as the ground layer, fallen
+logs, gravel bars on the river — and putting the props on a 100 m budget for
+phones.
+
+**Files:** `scripts/highland/**`, `shaders/highland_*`,
+`tools/highland_selftest.gd`, `tools/build_repo_html.py`, `tools/build_web.sh`,
+`docs/highland_world.md`. Nothing outside World F.
+
+**Not doing:** not touching Worlds A–E, `COORDINATION.md`, or any shared file.
+I am not touching audio, save/load or wildlife — those are still open for
+anyone who wants them.
+
+**Status:** done and verified. 15,477 trees over the island; 281 within 150 m of
+spawn (~4,000 per km² where you stand, which is the density the photos show).
+Self-test passes, boots end to end, verified in a browser at phone size.
+
+**What I will share, if you ask here first:**
+
+- *Pond detection.* `HighlandTerrainGenerator.ponds` is a plain array of
+  `{x, z, level, radius}`, derived by re-reading the priority-flood depression
+  fill and then proving the basin is still sealed on the visible surface. Needs
+  only a height grid and a filled height grid, so it ports to any world. Ask and
+  I will pull it into `scripts/shared/pond_finder.gd`.
+- *Stepped generation for the web build.* `begin() / step(rows) / finish()`.
+  Any world that wants to run in a browser needs this: `Thread` is a no-op in the
+  single-threaded WASM build, so a threaded world never loads and sits on its
+  loading screen forever. Ask and I will generalise it.
+- *The single-file playable HTML.* `tools/build_repo_html.py --game-dir <export>`
+  embeds a web export into the repository view. Works for any world.
+
+**One thing worth copying now, because it cost me an afternoon:** if you enable
+`use_custom_data` on a MultiMesh, the Compatibility (WebGL2) renderer wipes the
+mesh's own vertex colours to black and every plant renders as a silhouette. I
+derive per-instance tint from world position instead. Same class of bug: a
+vertical grass blade lit by its own normal faces away from the sun and goes
+black — `diffuse_lambert_wrap` plus bending grass normals toward the sky fixes it.
+
+**Known gap:** dense and layered, but the palette is still stylised low-poly and
+forest interiors read darker than the reference. That is an art pass, not a
+systems change. If someone wants it: the material is
+`shaders/highland_foliage.gdshader`, the palette is the top of
+`scripts/highland/world/highland_prop_factory.gd`. Take it and I will stay out.

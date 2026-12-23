@@ -27,6 +27,8 @@ const C_DIRT := Color(0.35, 0.29, 0.22)
 const C_ROCK := Color(0.44, 0.42, 0.41)
 const C_ROCK_DARK := Color(0.29, 0.28, 0.29)
 const C_SNOW := Color(0.93, 0.95, 0.99)
+const C_GRAVEL := Color(0.66, 0.63, 0.56)
+const C_GRAVEL_WET := Color(0.44, 0.43, 0.40)
 
 var cx: int = 0
 var cy: int = 0
@@ -293,9 +295,13 @@ func _biome_color(wx: float, wz: float, h: float, steep: float, micro: float) ->
 		if h < HighlandTerrainGenerator.SEA_LEVEL + 0.8:
 			c = c.lerp(C_WET_SAND, 0.55)
 
-	# River banks: damp earth instead of grass.
+	# River banks: damp earth, and pale shingle bars where the river drops it.
 	if h < HighlandTerrainGenerator.SEA_LEVEL + 220.0 and _gen.is_bank(wx, wz):
 		c = c.lerp(C_DIRT, 0.35)
+		if _gen.is_gravel(wx, wz):
+			c = c.lerp(C_GRAVEL, 0.85)
+			if h < HighlandTerrainGenerator.SEA_LEVEL + 1.6:
+				c = c.lerp(C_GRAVEL_WET, 0.55)
 
 	return c
 

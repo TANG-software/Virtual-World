@@ -107,6 +107,12 @@ func _on_generated() -> void:
 	add_child(vegetation)
 	vegetation.build(gen, _foliage_material)
 
+	# The scatter decides where the trees went; the player starts among them.
+	var wood := vegetation.best_spawn(gen)
+	if is_finite(wood.x):
+		_spawn = wood
+		_focus = _spawn
+
 	_on_animations_changed(HighlandConfig.animations)
 	emit_signal("spawn_ready", _spawn)
 	progress_changed.emit(0.0, "Growing forests")
@@ -187,6 +193,14 @@ func _lod_for(chunk: HighlandTerrainChunk) -> int:
 func _refresh_lod() -> void:
 	if _chunks.is_empty():
 		return
+
+	# Terrain is culled far beyond the prop budget on purpose. A LOD3 chunk is
+	# ~290 vertices — hiding it saves nothing and leaves a hole in the horizon
+	# that no amount of fog hides convincingly. The props are the expensive part
+	# and HighlandVegetation culls those at the full view distance.
+	var view := float(HighlandConfig.q("view_distance", 100.0)) * 6.0 + CHUNK_SIZE
+	for chunk in _chunks:
+		chunk.visible = _chunk_distance(chunk) <= view
 
 	var dirty: Array[HighlandTerrainChunk] = []
 	for chunk in _chunks:

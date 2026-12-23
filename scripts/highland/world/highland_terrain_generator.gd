@@ -76,6 +76,7 @@ var _n_plateau: FastNoiseLite
 var _n_moist: FastNoiseLite
 var _n_detail: FastNoiseLite
 var _n_micro: FastNoiseLite
+var _n_forest: FastNoiseLite
 ## Elevation WITHOUT terracing. Rivers are traced on this so they follow the
 ## large-scale drainage and cut canyons through the benches, instead of stalling
 ## on a flat plateau top.
@@ -153,6 +154,7 @@ func _build_noise() -> void:
 	_n_moist = _mk(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, WORLD_SEED + 61, 0.0016, 4)
 	_n_detail = _mk(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, WORLD_SEED + 71, 0.02, 2)
 	_n_micro = _mk(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, WORLD_SEED + 81, 0.085, 2)
+	_n_forest = _mk(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, WORLD_SEED + 91, 0.0021, 3)
 
 
 func _mk(type: int, noise_seed: int, freq: float, octaves: int) -> FastNoiseLite:
@@ -835,6 +837,26 @@ func is_bank(x: float, z: float) -> bool:
 	return bank_mask[j * MAP + i] == 1
 
 
+## Where woodland stands, 0..1. A low-frequency field, so trees arrive in stands
+## with clearings between them instead of being sprinkled like confetti — which
+## is the difference between a forest and a scattering of trees.
+func forest_at(x: float, z: float) -> float:
+	return clampf(_n_forest.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
+
+
+## True on the pale gravel and shingle bars the river drops beside itself.
+func is_gravel(x: float, z: float) -> bool:
+	var i := int(round((x + HALF_WORLD) / SPACING))
+	var j := int(round((z + HALF_WORLD) / SPACING))
+	if i < 0 or j < 0 or i >= MAP or j >= MAP:
+		return false
+	if river_mask[j * MAP + i] == 1:
+		return false
+	if bank_mask[j * MAP + i] != 1:
+		return false
+	return heights[j * MAP + i] < SEA_LEVEL + 60.0
+
+
 ## High-frequency roughness, applied per vertex on close chunks only.
 func micro_at(x: float, z: float) -> float:
 	return _n_micro.get_noise_2d(x, z)
@@ -863,7 +885,11 @@ func find_spawn_point() -> Vector3:
 				continue
 			var flat := normal_at(x, z).y
 			var centre := 1.0 - Vector2(x, z).length() / HALF_WORLD
-			var score := flat * 3.0 + centre * 2.0 - absf(h - 26.0) * 0.01
+			# Start at the edge of a stand: trees in front of you, a clearing to
+			# walk into. Dropping the player in open grass makes a forest world
+			# look like an empty field on the first frame.
+			var edge := 1.0 - absf(forest_at(x, z) - 0.62) * 2.6
+			var score := flat * 3.0 + centre * 2.0 + clampf(edge, 0.0, 1.0) * 3.5 - absf(h - 26.0) * 0.01
 			if score > best_score:
 				best_score = score
 				best = Vector3(x, h, z)
