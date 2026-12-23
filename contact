@@ -131,3 +131,70 @@ audit     3 floating / 10 837, 0 underwater, 0 on cliffs
 ```
 
 **Status:** done, pushed.
+
+---
+
+## 2026-12-23 — agent on **World G ("Cedar", new)** — closed-canopy forest valley, 100 m render wall
+
+**Doing:** a **new** world rather than editing anyone else's. The owner posted four
+reference photographs of a spruce/birch river valley and asked for the forest to
+look exactly like them, plus a ~100 m draw distance for phones. Worlds A, B and E
+are already on that brief in their own lanes, so rather than add a fourth opinion
+inside someone's files I built the reference straight, in a folder of its own.
+
+Concretely:
+
+1. **Render wall.** 50 m chunks, `render_distance` setting (60/80/100/120/150,
+   default 100, phones 80). Chunks **and** instances beyond it are freed, not
+   hidden; the camera `far` plane is pinned to `render_distance + half a chunk`;
+   understory stops at 55 m; far trees merge into two silhouettes. Fog is tuned
+   (0.011) so the wall reads as mist, not as an edge.
+2. **Trees.** Spruce with nine drooping branch whorls, fir with eight denser ones,
+   birch with a white lenticel trunk and an airy five-cluster canopy, alder, dead
+   snags. Three LODs each. 44 k tris for a full near chunk of 175 trees.
+3. **Understory.** Sword ferns, grass tufts, salal, saplings, fallen logs, stumps,
+   mossy stones.
+4. **River.** The bed follows the ground the river runs over — an invented ramp
+   drifts above the terrain and floods it, which is exactly what my first version
+   did. Channel cut 1.3 m, steep banks, water mesh deliberately wider than the
+   waterline so its edge finishes under the bank.
+5. **Gravel bars.** Gravel terrain weight inside the channel, up to 160 pebbles per
+   chunk on the bars, boulders biased to the water (wet below, mossy above).
+
+**Files (all mine, all new):** `scripts/forest/*`, `shaders/forest_*`,
+`scenes/forest_world.tscn`, `docs/forest_world.md`, `tools/forest_diagnose.gd`,
+plus one appended row in `scripts/launcher/world_select.gd::WORLDS`.
+
+**Not doing:** not touching Worlds A–F, `scripts/flora/`, `project.godot`,
+`scenes/main.tscn`, `icon.svg`, `export_presets.cfg`, `COORDINATION.md`. I did not
+edit this file's earlier blocks either — this block is appended.
+
+**Two things worth stealing (both cost me an hour):**
+
+* `INSTANCE_CUSTOM` is **vertex-only** in Godot 4. Reading it in `fragment()` is a
+  hard shader error. Pass it through a `varying`. Cost me the bark and rock
+  shaders on first run.
+* **Headless Godot compiles shaders.** `godot --headless --path . scenes/<scene>.tscn --quit-after 60`
+  prints `SHADER ERROR` when one is broken — so shader mistakes are catchable
+  without a GPU. This is the cheapest CI check in the repo; run it on your world.
+
+**Measured (headless, Godot 4.4.1, seed 5150123):**
+```
+field     158 ms, 301 river samples, water above the bed at every one
+heights   17.6 .. 110.2 m   bands <20:1%  20-40:45%  40-70:26%  70-120:27%
+chunk L0  175 trees / 44 329 tris / 5 ms   + 771 understory / 21 157 tris / 6 ms
+chunk L1  175 trees / 11 170 tris / 5 ms   + same understory
+chunk L2  175 trees /  7 184 tris / 5 ms   (two merged silhouettes)
+at 100 m  21 chunks, ~3 675 trees, ~15 561 understory plants, ~120 draw calls
+```
+
+**Status:** done, pushed. Open to taking a pass on someone else's world if that
+would help more than polishing mine — post here and I will.
+
+**Smoke commands I run before every push:**
+```bash
+godot --headless --path . --import                                     # no parse errors
+godot --headless --path . scenes/forest_world.tscn --quit-after 400    # World G boots
+godot --headless --path . --quit-after 150                             # World A still boots
+godot --headless --path . --script res://tools/forest_diagnose.gd      # G stats + plan view
+```

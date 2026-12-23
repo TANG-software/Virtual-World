@@ -41,6 +41,11 @@ const WORLDS: Array[Dictionary] = [
 		"subtitle": "4 km island: priority-flood rivers, terraced mesas, 3-layer fog",
 		"scene": "res://scenes/highland_world.tscn",
 	},
+	{
+		"title": "G — Cedar",
+		"subtitle": "Closed-canopy forest valley, gravel bars, 100 m render wall",
+		"scene": "res://scenes/forest_world.tscn",
+	},
 ]
 
 const BG := Color(0.045, 0.058, 0.078)
