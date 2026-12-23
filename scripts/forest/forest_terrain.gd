@@ -231,13 +231,14 @@ func _build_scatter_some() -> void:
 			continue
 		if data.get("scatter_done", false):
 			continue
+		var owner_node: Node3D = data.get("node")
 		var ctx: Dictionary = trees.populate(coord, job.heights, job.grid_n, CHUNK_SIZE, field,
-			float(job.dist), _lod_for(float(job.dist)))
+			float(job.dist), _lod_for(float(job.dist)), owner_node)
 		var items: Array = ctx.get("items", [])
 		var trunks: PackedFloat32Array = ctx.get("trunks", PackedFloat32Array())
 		if understory != null:
 			items.append_array(understory.populate(coord, job.heights, job.grid_n, CHUNK_SIZE,
-				field, float(job.dist), trunks))
+				field, float(job.dist), trunks, owner_node))
 		data["items"] = items
 		data["trunks"] = trunks
 		data["scatter_done"] = true

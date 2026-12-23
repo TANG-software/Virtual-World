@@ -43,6 +43,7 @@ suggestion:
 | Understory | `forest_understory.gd` | sword ferns, grass tufts, salal bushes, saplings, fallen logs, stumps, mossy stones, and the pebbles that cover the gravel bars |
 | Light | `forest_atmosphere.gd` | warm low sun, cool sky fill, depth fog + volumetric shafts + valley mist, slow day cycle |
 | Player | `forest_player.gd` | first person by default, walk/run/jump, wading, and trees that are solid without a physics body each |
+| Sound | `forest_ambience.gd` | wind, river and bird chirps synthesised at runtime — no audio files |
 | UI | `forest_ui.gd`, `forest_touch.gd` | title screen, settings panel, HUD, on-screen stick / look / jump / run |
 
 ## Tree shapes
@@ -114,7 +115,10 @@ sensitivity, volume, FPS overlay. Everything applies live and persists to
   brush past a trunk but not walk through it.
 * The river is carved, not simulated — no flow accumulation, no erosion.
 * The forest is one 1.4 km valley; there is no infinite wrap.
-* No audio yet.
+* Sound is procedural: wind, river proximity and occasional bird chirps. There
+  are no footsteps yet.
+* Vegetation is owned by its chunk, so it streams out with it. `tests/forest_stream_test.gd`
+  boots the real scene, walks the player 300 m and checks nothing accumulates.
 * Shaders were validated by the Godot shader compiler headless (no errors), but
   the final look has not been seen on a GPU from here.
 

@@ -18,6 +18,7 @@ var terrain: ForestTerrain
 var water: ForestWater
 var trees: ForestTrees
 var understory: ForestUnderstory
+var ambience: ForestAmbience
 var player: ForestPlayer
 var ui: ForestUI
 var touch: ForestTouch
@@ -77,6 +78,11 @@ func _setup_world() -> void:
 	player.terrain = terrain
 	player.set_spawn(spawn_point + Vector3(0.0, 1.2, 0.0))
 	player.input_enabled = false
+
+	ambience = ForestAmbience.new()
+	ambience.name = "Ambience"
+	add_child(ambience)
+	ambience.setup(field, player)
 
 	terrain.player = player
 	terrain.camera = player.camera

@@ -23,8 +23,8 @@ const DISTANCE_CHOICES: Array[float] = [60.0, 80.0, 100.0, 120.0, 150.0]
 const PRESETS: Array[Dictionary] = [
 	{ # LOW — older phones. Still a closed canopy, just fewer stems and no mist.
 		"trees_per_chunk": 90,
-		"ferns_per_chunk": 38,
-		"grass_per_chunk": 300,
+		"ferns_per_chunk": 55,
+		"grass_per_chunk": 190,
 		"bushes_per_chunk": 12,
 		"saplings_per_chunk": 6,
 		"rocks_per_chunk": 8,
@@ -41,8 +41,8 @@ const PRESETS: Array[Dictionary] = [
 	},
 	{ # MEDIUM — mainstream phones
 		"trees_per_chunk": 130,
-		"ferns_per_chunk": 70,
-		"grass_per_chunk": 520,
+		"ferns_per_chunk": 100,
+		"grass_per_chunk": 320,
 		"bushes_per_chunk": 20,
 		"saplings_per_chunk": 10,
 		"rocks_per_chunk": 10,
@@ -59,8 +59,8 @@ const PRESETS: Array[Dictionary] = [
 	},
 	{ # HIGH — the intended look
 		"trees_per_chunk": 175,
-		"ferns_per_chunk": 95,
-		"grass_per_chunk": 620,
+		"ferns_per_chunk": 130,
+		"grass_per_chunk": 380,
 		"bushes_per_chunk": 26,
 		"saplings_per_chunk": 14,
 		"rocks_per_chunk": 12,
@@ -77,8 +77,8 @@ const PRESETS: Array[Dictionary] = [
 	},
 	{ # ULTRA — desktop showcase
 		"trees_per_chunk": 225,
-		"ferns_per_chunk": 120,
-		"grass_per_chunk": 820,
+		"ferns_per_chunk": 165,
+		"grass_per_chunk": 500,
 		"bushes_per_chunk": 34,
 		"saplings_per_chunk": 18,
 		"rocks_per_chunk": 16,

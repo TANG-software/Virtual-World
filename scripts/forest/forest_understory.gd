@@ -50,13 +50,18 @@ func _apply_settings() -> void:
 # ---------------------------------------------------------------------------
 
 func populate(coord: Vector2i, heights: PackedFloat32Array, grid_n: int, chunk_size: float,
-		_field: ForestField, dist: float, _trunks: PackedFloat32Array) -> Array:
+		_field: ForestField, dist: float, _trunks: PackedFloat32Array,
+		owner_node: Node3D = null) -> Array:
 	if dist > UNDERSTORY_RANGE + chunk_size:
 		return []
 
 	var root := Node3D.new()
 	root.name = "Under_%d_%d" % [coord.x, coord.y]
-	add_child(root)
+	# Owned by the chunk, so it is freed when the chunk streams out.
+	if owner_node != null:
+		owner_node.add_child(root)
+	else:
+		add_child(root)
 
 	var ox := -ForestField.HALF_SIZE + float(coord.x) * chunk_size
 	var oz := -ForestField.HALF_SIZE + float(coord.y) * chunk_size

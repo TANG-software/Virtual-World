@@ -56,10 +56,15 @@ func _apply_settings() -> void:
 # ---------------------------------------------------------------------------
 
 func populate(coord: Vector2i, heights: PackedFloat32Array, grid_n: int, chunk_size: float,
-		_field: ForestField, dist: float, lod: int) -> Dictionary:
+		_field: ForestField, dist: float, lod: int, owner_node: Node3D = null) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "Trees_%d_%d" % [coord.x, coord.y]
-	add_child(root)
+	# Parented to the chunk that asked for it, so streaming the chunk out frees
+	# the trees with it. Anything else leaks a forest behind you.
+	if owner_node != null:
+		owner_node.add_child(root)
+	else:
+		add_child(root)
 
 	var ox := -ForestField.HALF_SIZE + float(coord.x) * chunk_size
 	var oz := -ForestField.HALF_SIZE + float(coord.y) * chunk_size
@@ -108,9 +113,11 @@ func populate(coord: Vector2i, heights: PackedFloat32Array, grid_n: int, chunk_s
 		elif roll > 0.45:
 			species = SPECIES_FIR
 
-		var s := 0.78 + rng.randf() * 0.55
+		# The reference photographs are old-growth: 18-26 m stems with trunks you
+		# cannot put your arms around. Scale the whole stand up accordingly.
+		var s := 1.10 + rng.randf() * 0.72
 		if species == SPECIES_BIRCH or species == SPECIES_ALDER:
-			s *= 0.92
+			s *= 0.88
 		var basis := Basis(Vector3.UP, rng.randf() * TAU) \
 			* Basis(Vector3.RIGHT, rng.randf_range(-0.035, 0.035)) \
 			* Basis(Vector3.FORWARD, rng.randf_range(-0.035, 0.035))
@@ -125,7 +132,7 @@ func populate(coord: Vector2i, heights: PackedFloat32Array, grid_n: int, chunk_s
 		if dist < 60.0:
 			trunks.append(x)
 			trunks.append(z)
-			trunks.append(0.26 * s)
+			trunks.append(0.34 * s)
 
 	# At LOD 2 the five species collapse into two silhouettes.
 	if lod >= 2:
@@ -336,7 +343,7 @@ func _add_branch(st: SurfaceTool, y: float, angle: float, length: float, droop: 
 
 
 func _make_spruce(lod: int) -> ArrayMesh:
-	var mesh := _trunk_surface(15.0, 0.30, 0.07, 6 if lod == 0 else 4, 3 if lod == 0 else 1, 11)
+	var mesh := _trunk_surface(15.0, 0.42, 0.09, 6 if lod == 0 else 4, 3 if lod == 0 else 1, 11)
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -375,7 +382,7 @@ func _make_spruce(lod: int) -> ArrayMesh:
 
 
 func _make_fir(lod: int) -> ArrayMesh:
-	var mesh := _trunk_surface(14.0, 0.28, 0.06, 6 if lod == 0 else 4, 3 if lod == 0 else 1, 21)
+	var mesh := _trunk_surface(14.0, 0.38, 0.08, 6 if lod == 0 else 4, 3 if lod == 0 else 1, 21)
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -411,7 +418,7 @@ func _make_fir(lod: int) -> ArrayMesh:
 
 
 func _make_birch(lod: int) -> ArrayMesh:
-	var mesh := _trunk_surface(12.0, 0.20, 0.05, 6 if lod == 0 else 4, 4 if lod == 0 else 1, 31)
+	var mesh := _trunk_surface(12.0, 0.26, 0.06, 6 if lod == 0 else 4, 4 if lod == 0 else 1, 31)
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -489,7 +496,7 @@ func _make_alder(lod: int) -> ArrayMesh:
 
 
 func _make_snag(lod: int) -> ArrayMesh:
-	var mesh := _trunk_surface(9.0, 0.24, 0.06, 5 if lod == 0 else 4, 2 if lod == 0 else 1, 51)
+	var mesh := _trunk_surface(9.0, 0.30, 0.07, 5 if lod == 0 else 4, 2 if lod == 0 else 1, 51)
 	if lod >= 2:
 		return mesh
 

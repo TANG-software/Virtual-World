@@ -23,7 +23,7 @@ var fill: DirectionalLight3D
 var mist: FogVolume
 var mist_mat: FogMaterial
 
-var time_of_day := 9.6
+var time_of_day := 8.3
 var _preset: Dictionary = {}
 
 
@@ -188,6 +188,9 @@ func _apply_settings() -> void:
 
 	sun.shadow_enabled = bool(_preset.shadows)
 	sun.directional_shadow_max_distance = minf(FC.render_distance + 20.0, 140.0)
+	# Shadow atlas size is a project setting, but RenderingServer can resize it
+	# at runtime — which is what makes the quality preset actually change cost.
+	RenderingServer.directional_shadow_atlas_set_size(int(_preset.shadow_size), true)
 	_update_lighting()
 
 
