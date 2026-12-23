@@ -651,6 +651,21 @@ and green (alpha 0.52), so the gravel shows through it.
 `godot --headless --script res://tools/terrain_report.gd` prints terrain,
 ecology and scatter statistics; `-- --world-report` prints the live counts.
 
-**Known limitation:** tree trunks have no colliders — you can walk through a
-trunk. Terrain contact is analytic (see `PlayerController`); adding trunk
-capsules near the player is the natural next step.
+### Solid forest
+
+Tree trunks are **solid**: `TerrainWorld.resolve_trunks()` keeps a world-space
+trunk cache per chunk and pushes the player out of any trunk within 0.55 m. It
+only looks at the nine chunks around the player and early-outs on the X axis, so
+it costs nothing. Terrain contact stays analytic (see `PlayerController`).
+
+`tools/world_a_smoketest.tscn` asserts the things you cannot see headless:
+
+```bash
+godot --headless --path . res://tools/world_a_smoketest.tscn
+```
+
+318 checks — props sitting inside their own chunk, every mesh culled at the
+render budget, the player grounded on the terrain, and trunks pushing the player
+out. It caught a real bug on the way in: chunk props were emitted in world space
+and then added to the chunk's own position, so every tree was drawn at **twice**
+its chunk offset.

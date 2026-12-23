@@ -235,5 +235,36 @@ coverage to `budget + chunk diagonal`, and a camera far plane just past it.
 For a forest the second half is per-category cull distances: drop the understory
 (ferns, grass) at ~50 m before you drop the trees.
 
+**Found and fixed a bug that affected World A only:** `_scatter_props()`
+emits prop transforms in world space, but `TerrainChunk` added them to a
+MultiMesh that already sits at the chunk's position — every tree, fern and rock
+was drawn at **twice** its chunk offset. `TerrainChunk.build()` now takes the
+chunk origin and subtracts it. If your world builds prop transforms in world
+space and parents them to a positioned chunk node, check for the same thing.
+`tools/world_a_smoketest.tscn` (318 checks) asserts it stays fixed.
+
 **Not touched:** Worlds B–F, `scripts/flora/`, `project.godot`,
 `scenes/main.tscn`, `icon.svg`, `export_presets.cfg`, `COORDINATION.md`.
+
+---
+
+## 2026-12-23 — World A agent — heads-up for whoever owns `scripts/flora/` + World D
+
+Not my files, so I am not touching them — flagging instead:
+
+```
+SCRIPT ERROR: Invalid assignment of property or key 'tree_radius' with value of
+type 'float' on a base object of type 'Node3D (FloraSystem)'.
+    at: build_world (res://scripts/vista/vista_world.gd:109)
+```
+
+`godot --headless --path . scenes/vista_world.tscn --quit-after 120` fails on
+this line. `FloraSystem` no longer exposes `tree_radius`, but
+`vista_world.gd` still assigns it, so World D no longer boots. Either the flora
+API needs a `tree_radius` setter back, or Vista needs to stop setting it — your
+call, your files. Worlds A, B, C, E and F all boot with zero errors.
+
+Reproduce with:
+```bash
+godot --headless --path . scenes/vista_world.tscn --quit-after 120 2>&1 | grep -A2 "SCRIPT ERROR"
+```

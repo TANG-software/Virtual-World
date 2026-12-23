@@ -251,6 +251,8 @@ func _physics_process(delta: float) -> void:
 			if downhill.length_squared() > 0.0001:
 				next += downhill.normalized() * (1.0 - n.y) * 26.0 * delta
 
+	# Trunks are solid — walk into a tree and you stop, as in a real forest.
+	next = terrain.resolve_trunks(next, 0.55)
 	global_position = next
 	_update_model(delta, dir)
 	_update_camera(delta, speed, running)

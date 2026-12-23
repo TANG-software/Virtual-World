@@ -9,8 +9,12 @@ extends Node3D
 var mesh_instance: MeshInstance3D
 
 
+## `origin` is the chunk's world position. The generator emits prop transforms
+## in world space (so they are seam-exact), but a MultiMesh lives in the chunk's
+## local space — without subtracting the origin every tree would be drawn at
+## twice its chunk offset.
 func build(data: Dictionary, props: PropLibrary, terrain_material: Material,
-		near_distance := 70.0, render_distance := 100.0) -> void:
+		near_distance := 70.0, render_distance := 100.0, origin := Vector3.ZERO) -> void:
 	# A chunk is drawn while its origin is inside the budget plus half its
 	# diagonal, so the far corner of the last visible chunk still renders.
 	var cull: float = render_distance + TerrainParams.CHUNK_SIZE * 0.72
@@ -18,16 +22,16 @@ func build(data: Dictionary, props: PropLibrary, terrain_material: Material,
 	_build_surface(data, terrain_material, cull)
 	var min_h: float = data["min_height"]
 	var max_h: float = data["max_height"]
-	_build_trees(data["trees"], props, min_h, max_h, near_distance, cull)
+	_build_trees(data["trees"], props, min_h, max_h, near_distance, cull, origin)
 
 	# Understory only matters close up. Culling it early is where most of the
 	# mobile frame budget comes from: ferns are 20 tris each and there are
 	# thousands of them.
-	_build_category("Ferns", props.fern_mesh, data["ferns"], min_h, max_h, minf(cull, 52.0), false)
-	_build_category("Bushes", props.bush_mesh, data["bushes"], min_h, max_h, minf(cull, 74.0), false)
-	_build_category("Saplings", props.sapling_mesh, data["saplings"], min_h, max_h, minf(cull, 62.0), false)
-	_build_category("Logs", props.log_mesh, data["logs"], min_h, max_h, minf(cull, 70.0), true)
-	_build_category("Rocks", props.rock_mesh, data["rocks"], min_h, max_h, minf(cull, 90.0), true)
+	_build_category("Ferns", props.fern_mesh, data["ferns"], min_h, max_h, minf(cull, 52.0), false, origin)
+	_build_category("Bushes", props.bush_mesh, data["bushes"], min_h, max_h, minf(cull, 74.0), false, origin)
+	_build_category("Saplings", props.sapling_mesh, data["saplings"], min_h, max_h, minf(cull, 62.0), false, origin)
+	_build_category("Logs", props.log_mesh, data["logs"], min_h, max_h, minf(cull, 70.0), true, origin)
+	_build_category("Rocks", props.rock_mesh, data["rocks"], min_h, max_h, minf(cull, 90.0), true, origin)
 
 
 func _build_surface(data: Dictionary, terrain_material: Material, cull: float) -> void:
@@ -57,7 +61,7 @@ func _build_surface(data: Dictionary, terrain_material: Material, cull: float) -
 
 
 func _build_trees(trees: Array, props: PropLibrary, min_h: float, max_h: float,
-		near_distance: float, cull: float) -> void:
+		near_distance: float, cull: float, origin: Vector3) -> void:
 	if trees.is_empty():
 		return
 
@@ -74,14 +78,14 @@ func _build_trees(trees: Array, props: PropLibrary, min_h: float, max_h: float,
 		var list: Array = per_species[i]
 		if list.is_empty():
 			continue
-		var near := _make_multimesh(props.tree_near[i], list, min_h, max_h)
+		var near := _make_multimesh(props.tree_near[i], list, min_h, max_h, origin)
 		near.name = "TreesNear%d" % i
 		near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tree_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		near.visibility_range_end = near_distance
 		near.visibility_range_end_margin = 10.0
 		add_child(near)
 
-		var far := _make_multimesh(props.tree_far[i], list, min_h, max_h)
+		var far := _make_multimesh(props.tree_far[i], list, min_h, max_h, origin)
 		far.name = "TreesFar%d" % i
 		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		far.visibility_range_begin = near_distance * 0.9
@@ -92,13 +96,13 @@ func _build_trees(trees: Array, props: PropLibrary, min_h: float, max_h: float,
 
 
 func _build_category(node_name: String, source: Mesh, items: Array, min_h: float,
-		max_h: float, cull: float, shadows: bool) -> void:
+		max_h: float, cull: float, shadows: bool, origin: Vector3) -> void:
 	if source == null or items.is_empty():
 		return
 	var list: Array = []
 	for item in items:
 		list.append(item["transform"])
-	var mmi := _make_multimesh(source, list, min_h, max_h)
+	var mmi := _make_multimesh(source, list, min_h, max_h, origin)
 	mmi.name = node_name
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = cull
@@ -106,14 +110,17 @@ func _build_category(node_name: String, source: Mesh, items: Array, min_h: float
 	add_child(mmi)
 
 
-func _make_multimesh(source: Mesh, transforms: Array, min_h: float, max_h: float) -> MultiMeshInstance3D:
+func _make_multimesh(source: Mesh, transforms: Array, min_h: float, max_h: float,
+		origin: Vector3) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = false
 	mm.mesh = source
 	mm.instance_count = transforms.size()
 	for i in range(transforms.size()):
-		mm.set_instance_transform(i, transforms[i])
+		var t: Transform3D = transforms[i]
+		# World transform -> chunk-local transform.
+		mm.set_instance_transform(i, Transform3D(t.basis, t.origin - origin))
 
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm

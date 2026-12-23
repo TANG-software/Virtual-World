@@ -8,7 +8,7 @@ uniform vec3 tip_color : source_color = vec3(0.36, 0.48, 0.20);
 uniform float sway_strength = 0.22;
 uniform float sway_speed = 1.15;
 uniform float anim_speed = 1.0;
-uniform float sway_span = 7.0;
+uniform float sway_span = 16.0;
 
 varying float v_height;
 varying vec3 v_world;

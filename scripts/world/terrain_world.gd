@@ -17,6 +17,8 @@ var props: PropLibrary
 var terrain_material: ShaderMaterial
 
 var _chunks: Dictionary = {}
+## Trunk positions per chunk (world space), for player collision.
+var _trunks: Dictionary = {}
 var _tasks: Dictionary = {}
 var _results: Dictionary = {}
 var _mutex := Mutex.new()
@@ -75,6 +77,11 @@ func _on_quality_changed() -> void:
 
 
 ## How far away trees keep their detailed mesh.
+## The render budget in metres, for tools and the HUD.
+func render_budget() -> float:
+	return float(GameSettings.render_distance)
+
+
 func near_tree_distance() -> float:
 	# Detailed trees must cover at least the chunks around the player (the
 	# mesh is chosen per chunk, so a smaller radius would pop the detail out
@@ -99,6 +106,7 @@ func rebuild() -> void:
 		var chunk: Node = _chunks[key]
 		chunk.queue_free()
 	_chunks.clear()
+	_trunks.clear()
 	_mutex.lock()
 	_results.clear()
 	_mutex.unlock()
@@ -134,6 +142,7 @@ func _refresh() -> void:
 			var chunk: Node = _chunks[key]
 			chunk.queue_free()
 			_chunks.erase(key)
+			_trunks.erase(key)
 
 	_queue.clear()
 	var r := _radius
@@ -196,12 +205,21 @@ func _build_chunk(key: Vector2i, data: Dictionary) -> void:
 	# A chunk whose data arrived after the player moved far away is dropped.
 	if absi(key.x - _center.x) > _radius + 2 or absi(key.y - _center.y) > _radius + 2:
 		return
+	var origin := Vector3(float(key.x) * CHUNK_SIZE, 0.0, float(key.y) * CHUNK_SIZE)
 	var chunk := TerrainChunk.new()
 	chunk.name = "Chunk_%d_%d" % [key.x, key.y]
-	chunk.position = Vector3(float(key.x) * CHUNK_SIZE, 0.0, float(key.y) * CHUNK_SIZE)
-	chunk.build(data, props, terrain_material, near_tree_distance(), float(GameSettings.render_distance))
+	chunk.position = origin
+	chunk.build(data, props, terrain_material, near_tree_distance(), float(GameSettings.render_distance), origin)
 	add_child(chunk)
 	_chunks[key] = chunk
+
+	# Trunks are solid: the player is pushed out of them in resolve_trunks().
+	var trunks := PackedVector3Array()
+	for t in data["trees"]:
+		var tr: Transform3D = t["transform"]
+		trunks.append(tr.origin)
+	_trunks[key] = trunks
+
 	chunks_changed.emit(_chunks.size())
 
 
@@ -236,6 +254,39 @@ func chunk_count() -> int:
 
 func loaded_chunks() -> int:
 	return _chunks.size()
+
+
+## Pushes `pos` out of any tree trunk it overlaps. Trees are the one thing in
+## the forest you cannot walk through, and this is cheap: it only looks at the
+## nine chunks around the player and early-outs on the X axis.
+func resolve_trunks(pos: Vector3, radius: float) -> Vector3:
+	if _trunks.is_empty():
+		return pos
+	var cx := floori(pos.x / CHUNK_SIZE)
+	var cz := floori(pos.z / CHUNK_SIZE)
+	var out := pos
+	var r2 := radius * radius
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var key := Vector2i(cx + dx, cz + dz)
+			if not _trunks.has(key):
+				continue
+			var arr: PackedVector3Array = _trunks[key]
+			for i in range(arr.size()):
+				var p: Vector3 = arr[i]
+				var ax: float = p.x - out.x
+				if ax > radius or ax < -radius:
+					continue
+				var az: float = p.z - out.z
+				if az > radius or az < -radius:
+					continue
+				var d2: float = ax * ax + az * az
+				if d2 < r2 and d2 > 0.000001:
+					var d: float = sqrt(d2)
+					var push: float = (radius - d) / d
+					out.x -= ax * push
+					out.z -= az * push
+	return out
 
 
 ## Spawns on a river bank inside the forest — the view the reference
