@@ -5,7 +5,7 @@ extends Node3D
 
 ## The mesh is deliberately wider than the waterline (~1.24 w), so its edge
 ## finishes under the bank instead of hanging in the air.
-const HALF_WIDTH_SCALE := 1.5
+const HALF_WIDTH_SCALE := 1.38
 const SURFACE_OFFSET := 1.05
 
 var material: ShaderMaterial

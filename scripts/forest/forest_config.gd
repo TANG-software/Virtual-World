@@ -38,6 +38,7 @@ const PRESETS: Array[Dictionary] = [
 		"ssil": false,
 		"msaa": 0,
 		"billboard_distance": 34.0,
+		"render_scale": 0.75,
 	},
 	{ # MEDIUM — mainstream phones
 		"trees_per_chunk": 130,
@@ -56,6 +57,7 @@ const PRESETS: Array[Dictionary] = [
 		"ssil": false,
 		"msaa": 0,
 		"billboard_distance": 40.0,
+		"render_scale": 0.9,
 	},
 	{ # HIGH — the intended look
 		"trees_per_chunk": 175,
@@ -74,6 +76,7 @@ const PRESETS: Array[Dictionary] = [
 		"ssil": false,
 		"msaa": 2,
 		"billboard_distance": 46.0,
+		"render_scale": 1.0,
 	},
 	{ # ULTRA — desktop showcase
 		"trees_per_chunk": 225,
@@ -92,6 +95,7 @@ const PRESETS: Array[Dictionary] = [
 		"ssil": true,
 		"msaa": 4,
 		"billboard_distance": 52.0,
+		"render_scale": 1.0,
 	},
 ]
 

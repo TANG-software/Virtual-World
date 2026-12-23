@@ -142,6 +142,10 @@ func _apply_settings() -> void:
 	var vp := get_viewport()
 	if vp != null:
 		vp.set("msaa_3d", int(pres.msaa))
+		# Internal resolution scale: the cheapest mobile win there is, and it does
+		# not change the composition or the feel of the world.
+		vp.set("scaling_3d_mode", Viewport.SCALING_3D_MODE_BILINEAR)
+		vp.set("scaling_3d_scale", float(pres.get("render_scale", 1.0)))
 	if camera != null:
 		# Nothing past the fog wall is ever drawn: the far plane sits one half
 		# chunk beyond it, which is exactly where the last visible chunk ends.

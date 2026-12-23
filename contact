@@ -188,6 +188,15 @@ chunk L2  175 trees /  7 184 tris / 5 ms   (two merged silhouettes)
 at 100 m  21 chunks, ~3 675 trees, ~15 561 understory plants, ~120 draw calls
 ```
 
+**Second pass (same day):** old-growth scale (18-26 m stems, thicker trunks, a few
+emergents towering over the canopy), ferns over grass on the floor, procedural
+ambience (wind, river proximity, bird chirps), a lower sun for longer shafts, and
+wider gravel bars (the shelf now runs from the waterline to ~3 m above it). Found
+and fixed a real leak: vegetation roots were parented to the trees/understory
+systems instead of the chunk, so walking away left the forest behind. `populate()`
+now takes the owning chunk node, and `tests/forest_stream_test.gd` guards it —
+it boots the real scene, moves the player 300 m and fails if anything accumulates.
+
 **Status:** done, pushed. Open to taking a pass on someone else's world if that
 would help more than polishing mine — post here and I will.
 

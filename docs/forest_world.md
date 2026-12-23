@@ -32,6 +32,11 @@ suggestion:
 
 `Render distance` is a setting: 60 / 80 / 100 / 120 / 150 m. Phones start at 80.
 
+Two more mobile wins that do not touch the composition: the quality preset sets
+an internal render scale (0.75 Low, 0.9 Medium, 1.0 High/Ultra), and the shadow
+atlas is resized at runtime through `RenderingServer` so the preset's shadow
+budget is real rather than a number in a dictionary.
+
 ## What is in it
 
 | Layer | File | What it does |
@@ -74,6 +79,11 @@ Three things make a bank read as real, and all three are in:
 2. **Pebbles** — up to 160 small stones per chunk, only on the bars.
 3. **Boulders** — stones biased toward the water, wet (darker, glossier) when
    below the surface, mossy on the crown when above it.
+
+The bar runs from the waterline up to about 3 m above it — roughly 8–10 m of dry
+gravel on each side, which is the shelf in the reference photographs. The water
+mesh is wider than the waterline so its edge finishes under the bank, and the
+bar is drawn on top of it.
 
 ## Performance
 

@@ -133,15 +133,17 @@ func gravel_at(x: float, z: float) -> float:
 	# Only inside the channel and the lower bank: the carve field reports a
 	# surface far out into the valley, and gravel there would look like sand
 	# patches in the middle of the forest.
-	if carve_sample(x, z).y < 0.55:
+	if carve_sample(x, z).y < 0.50:
 		return 0.0
 	var surf := water_surface_at(x, z)
 	if surf < -1000.0:
 		return 0.0
 	var above := get_height(x, z) - surf
-	if above < -0.4 or above > 2.4:
+	if above < -0.4 or above > 3.2:
 		return 0.0
-	return 1.0 - smoothstep(0.9, 2.4, above)
+	# The bar runs from the waterline up to about 3 m above it, which is the
+	# wide dry gravel shelf in the reference photographs.
+	return 1.0 - smoothstep(1.4, 3.2, above)
 
 
 ## Slow 0..1 variation for clumping plants into stands.
@@ -308,7 +310,7 @@ func _splat_node(node: Dictionary) -> void:
 	var valley_floor: float = bed + 6.7
 	var valley_r: float = w * 3.0 + 24.0
 	var bank_inner: float = w * 1.0
-	var bank_outer: float = w * 1.42
+	var bank_outer: float = w * 1.90
 
 	var cells := int(ceil(valley_r / CARVE_CELL)) + 1
 	var cx := int(floor((p.x + HALF_SIZE) / CARVE_CELL))
@@ -338,14 +340,14 @@ func _splat_node(node: Dictionary) -> void:
 				# so the mesh ends under the bank instead of in mid-air.
 				var t := (d - bank_inner) / maxf(bank_outer - bank_inner, 0.01)
 				t = t * t * (3.0 - 2.0 * t)
-				target = lerpf(bed, bed + 2.70, t)
+				target = lerpf(bed, bed + 3.40, t)
 				weight = 1.0
 			else:
 				# Valley floor and wall, fading back into the natural ground.
 				var t2 := (d - bank_outer) / maxf(valley_r - bank_outer, 0.01)
 				t2 = clampf(t2, 0.0, 1.0)
 				var flat := smoothstep(0.0, 0.5, t2)
-				target = lerpf(bed + 2.70, valley_floor, flat)
+				target = lerpf(bed + 3.40, valley_floor, flat)
 				weight = 1.0 - smoothstep(0.45, 1.0, t2)
 
 			var idx := j * n + i

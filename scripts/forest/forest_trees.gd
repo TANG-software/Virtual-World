@@ -118,6 +118,8 @@ func populate(coord: Vector2i, heights: PackedFloat32Array, grid_n: int, chunk_s
 		var s := 1.10 + rng.randf() * 0.72
 		if species == SPECIES_BIRCH or species == SPECIES_ALDER:
 			s *= 0.88
+		elif rng.randf() < 0.03:
+			s *= 1.55   # an emergent, towering over the canopy
 		var basis := Basis(Vector3.UP, rng.randf() * TAU) \
 			* Basis(Vector3.RIGHT, rng.randf_range(-0.035, 0.035)) \
 			* Basis(Vector3.FORWARD, rng.randf_range(-0.035, 0.035))
