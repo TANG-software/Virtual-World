@@ -43,7 +43,11 @@ func _run_checks() -> void:
 
 	# 1. chunks
 	var chunk_root: Node = terrain.get_node_or_null("Chunks")
-	var chunk_count: int = chunk_root.get_child_count() if chunk_root != null else 0
+	var chunk_count := 0
+	if chunk_root != null:
+		for c in chunk_root.get_children():
+			if c.name.begins_with("Chunk_"):
+				chunk_count += 1
 	print("terrain chunks: %d" % chunk_count)
 	if chunk_count != 144:
 		print("  FAIL expected 144 chunks")
@@ -127,33 +131,79 @@ func _run_checks() -> void:
 			print("  FAIL pond bed is above its water surface")
 			failures += 1
 
-	# 6. vegetation species
+	# 6. vegetation: streamed chunks, species coverage, draw distance
 	var veg = _game.vegetation
+	var settings_script_rd = root.get_node_or_null("Settings")
+	var rd: float = 100.0
+	if settings_script_rd == null:
+		rd = float(load("res://scripts/baseworld/baseworld_settings.gd").render_distance())
 	var veg_root: Node = veg.get_node_or_null("Chunks")
-	var veg_count: int = veg_root.get_child_count() if veg_root != null else 0
 	var instances := 0
+	var multimeshes := 0
 	var per_species: Dictionary = {}
+	var over_range := 0
+	var worst_range := 0.0
 	if veg_root != null:
-		for c in veg_root.get_children():
-			if c is MultiMeshInstance3D:
+		for chunk in veg_root.get_children():
+			for c in chunk.get_children():
+				if not (c is MultiMeshInstance3D):
+					continue
 				var mmi := c as MultiMeshInstance3D
+				multimeshes += 1
 				instances += mmi.multimesh.instance_count
 				var species_name: String = mmi.name.split("_")[0]
 				per_species[species_name] = int(per_species.get(species_name, 0)) + mmi.multimesh.instance_count
-	print("vegetation: %d multimeshes, %d instances" % [veg_count, instances])
+				var end_m: float = mmi.visibility_range_end
+				if end_m <= 0.0:
+					end_m = 9999.0
+				worst_range = maxf(worst_range, end_m)
+				if end_m > rd + 1.0:
+					over_range += 1
+	print("vegetation: %d chunks, %d multimeshes, %d instances (draw distance %.0f m)" % [
+		veg._chunks.size(), multimeshes, instances, rd
+	])
 	var keys := per_species.keys()
 	keys.sort()
 	for k in keys:
 		print("  %-10s %6d" % [k, per_species[k]])
-	for required in ["grass", "flower", "herb", "shrub", "reed", "broadleaf", "conifer", "birch", "boulder"]:
+	for required in ["grass", "flower", "herb", "fern", "sapling", "shrub", "reed", "log",
+			"pebble", "broadleaf", "conifer", "birch", "boulder"]:
 		if int(per_species.get(required, 0)) == 0:
 			print("  FAIL no instances of %s" % required)
 			failures += 1
+	if veg._chunks.size() != 9:
+		print("  FAIL expected 9 streamed chunks, found %d" % veg._chunks.size())
+		failures += 1
+	if over_range > 0:
+		print("  FAIL %d multimeshes draw past the %.0f m draw distance (worst %.0f m)" % [
+			over_range, rd, worst_range])
+		failures += 1
+
+	# camera far plane and terrain culling must obey the same limit
+	if player != null and player.camera != null:
+		print("camera far plane: %.0f m" % player.camera.far)
+		if player.camera.far > rd + 40.0:
+			print("  FAIL camera draws past the draw distance")
+			failures += 1
+	var terrain_over := 0
+	for c in terrain.get_node("Chunks").get_children():
+		if c is MeshInstance3D and c.name.begins_with("Chunk_"):
+			if (c as MeshInstance3D).visibility_range_end > rd + 70.0:
+				terrain_over += 1
+	if terrain_over > 0:
+		print("  FAIL %d terrain chunks draw past the draw distance" % terrain_over)
+		failures += 1
+	var far_node: MeshInstance3D = terrain.far_mesh_instance
+	if far_node == null:
+		print("  FAIL no far terrain mesh for the horizon")
+		failures += 1
+	else:
+		print("far terrain LOD: begins at %.0f m" % far_node.visibility_range_begin)
 
 	# 7. every plant stands on the ground and none of them grow in water
 	# (the scatterer records this itself: MultiMesh buffers are not readable on a
 	# headless renderer)
-	var stats: Dictionary = veg.last_scatter_stats
+	var stats: Dictionary = veg.stats()
 	print("placement: %d plants, %d off the ground, %d in water, worst offset %.2f m" % [
 		int(stats["instances"]), int(stats["off_ground"]), int(stats["in_water"]),
 		float(stats["max_offset"])
@@ -178,7 +228,52 @@ func _run_checks() -> void:
 		print("  FAIL grass ring missing")
 		failures += 1
 
-	# 9. settings round trip (static class, so it is loaded by path in tool scripts)
+	# 9. triangle budget for what is actually drawn at High
+	var budget := 0
+	var budget_detail: Dictionary = {}
+	if veg_root != null:
+		for chunk in veg_root.get_children():
+			for c in chunk.get_children():
+				if not (c is MultiMeshInstance3D):
+					continue
+				var mmi := c as MultiMeshInstance3D
+				var arrays: Array = mmi.multimesh.mesh.surface_get_arrays(0)
+				var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var tris: int = mmi.multimesh.instance_count * (v.size() / 3)
+				budget += tris
+				var sp: String = mmi.name.split("_")[0]
+				budget_detail[sp] = int(budget_detail.get(sp, 0)) + tris
+	if veg.grass_ring != null and veg.grass_ring.multimesh != null:
+		var ring_arrays: Array = veg.grass_ring.multimesh.mesh.surface_get_arrays(0)
+		var rv: PackedVector3Array = ring_arrays[Mesh.ARRAY_VERTEX]
+		var ring_tris: int = veg.grass_ring.multimesh.instance_count * (rv.size() / 3)
+		budget += ring_tris
+		budget_detail["grass_ring"] = ring_tris
+	var bkeys := budget_detail.keys()
+	bkeys.sort()
+	for k in bkeys:
+		print("  %-12s %7d tris" % [k, budget_detail[k]])
+	print("vegetation triangle budget: %d (%.2f M)" % [budget, budget / 1000000.0])
+	if budget > 3500000:
+		print("  FAIL vegetation budget is too heavy for a phone")
+		failures += 1
+
+	# 10. streaming: walk the player two chunks away and confirm the forest follows
+	var before: int = veg._chunks.size()
+	if player != null:
+		player.global_position += Vector3(320.0, 0.0, 0.0)
+		for i in 40:
+			await process_frame
+		var after: int = veg._chunks.size()
+		var centre_now: Vector2i = veg._last_centre
+		print("streaming: %d chunks -> %d chunks after moving 320 m (centre %s)" % [
+			before, after, str(centre_now)
+		])
+		if after < 4 or after > 9:
+			print("  FAIL streaming did not settle on a 3x3 chunk set")
+			failures += 1
+
+	# 11. settings round trip (static class, so it is loaded by path in tool scripts)
 	var settings_script = load("res://scripts/baseworld/baseworld_settings.gd")
 	settings_script.bootstrap()
 	settings_script.set_quality(0)

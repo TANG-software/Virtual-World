@@ -62,6 +62,12 @@ void vertex() {
 }
 
 void fragment() {
+	// The mesh is double sided (cull_disabled). Face the normal towards the viewer so
+	// the underside of a canopy is lit by the sky instead of rendering as a black mass.
+	// (Uses only documented built-ins: NORMAL and VIEW are both view space.)
+	if (dot(NORMAL, VIEW) < 0.0) {
+		NORMAL = -NORMAL;
+	}
 	vec3 col = v_colour;
 	// a touch of extra light on the sunward tips keeps a field from reading as flat
 	col *= 0.94 + 0.12 * v_height;

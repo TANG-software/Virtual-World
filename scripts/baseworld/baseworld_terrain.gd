@@ -25,6 +25,8 @@ var body: StaticBody3D
 
 var _chunk_root: Node3D
 var _chunks: Array[MeshInstance3D] = []
+var far_mesh_instance: MeshInstance3D
+var far_material: ShaderMaterial
 var _chunks_per_side: int = 8
 var _segments: int = 48
 var _build_queue: Array[Vector2i] = []
@@ -62,6 +64,7 @@ func build_async(p_data: BaseWorldTerrainData) -> void:
 	_apply_material_tuning()
 	_build_collision()
 	await rebuild_chunks_async()
+	_build_far_mesh()
 	build_finished.emit()
 
 
@@ -156,7 +159,10 @@ func _build_chunk(cx: int, cz: int) -> void:
 			verts[i] = Vector3(wx, h, wz)
 			normals[i] = data.normal_at(wx, wz)
 			var wet: float = data.wetness_at(wx, wz)
-			colors[i] = Color(wet, 0.0, 0.0, 1.0)
+			# G carries the forest cover so the shader can paint a dark forest floor
+			# exactly where the vegetation scatters trunks
+			var canopy: float = data.canopy_cover_at(wx, wz)
+			colors[i] = Color(wet, canopy, 0.0, 1.0)
 			uvs[i] = Vector2(wx, wz)
 			i += 1
 
@@ -195,8 +201,103 @@ func _build_chunk(cx: int, cz: int) -> void:
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	# nothing beyond the draw distance is rendered at all
+	mi.visibility_range_end = _draw_distance() + CHUNK_SIZE * 0.5
+	mi.visibility_range_end_margin = 8.0
+	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	_chunk_root.add_child(mi)
 	_chunks.append(mi)
+
+
+func _draw_distance() -> float:
+	return BaseWorldSettings.render_distance()
+
+
+## A single coarse mesh for everything past the draw distance.
+##
+## Without it the detailed chunks end in mid air and you would see the void from a
+## hilltop. One 96x96 mesh over the whole world costs about 18k triangles, draws only
+## where the chunks are not, and the fog has already eaten it by the time it appears.
+func _build_far_mesh() -> void:
+	if far_mesh_instance != null:
+		far_mesh_instance.queue_free()
+		far_mesh_instance = null
+	if data == null:
+		return
+
+	var seg := 96
+	var step := data.size / float(seg)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var side := seg + 1
+	verts.resize(side * side)
+	normals.resize(side * side)
+	colors.resize(side * side)
+	uvs.resize(side * side)
+
+	var i := 0
+	for j in side:
+		var wz := -data.half + float(j) * step
+		for k in side:
+			var wx := -data.half + float(k) * step
+			verts[i] = Vector3(wx, data.height_at(wx, wz), wz)
+			normals[i] = data.normal_at(wx, wz)
+			colors[i] = Color(data.wetness_at(wx, wz), data.canopy_cover_at(wx, wz), 1.0, 1.0)
+			uvs[i] = Vector2(wx, wz)
+			i += 1
+	for j in seg:
+		for k in seg:
+			var a: int = j * side + k
+			var b: int = a + 1
+			var c: int = a + side
+			var d: int = c + 1
+			indices.append(a)
+			indices.append(c)
+			indices.append(b)
+			indices.append(b)
+			indices.append(c)
+			indices.append(d)
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	if far_material == null:
+		far_material = _create_material()
+		far_material.set_shader_parameter("use_detail", false)
+		far_material.set_shader_parameter("bump_strength", 0.0)
+		far_material.set_shader_parameter("detail_distance", 1.0)
+		far_material.set_shader_parameter("roughness_bias", 0.05)
+	mesh.surface_set_material(0, far_material)
+
+	far_mesh_instance = MeshInstance3D.new()
+	far_mesh_instance.name = "FarTerrain"
+	far_mesh_instance.mesh = mesh
+	far_mesh_instance.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	far_mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far_mesh_instance.visibility_range_begin = _draw_distance() * 0.85
+	far_mesh_instance.visibility_range_begin_margin = _draw_distance() * 0.15
+	_chunk_root.add_child(far_mesh_instance)
+	_apply_far_ranges()
+
+
+func _apply_far_ranges() -> void:
+	var rd := _draw_distance()
+	if far_mesh_instance != null:
+		far_mesh_instance.visibility_range_begin = rd * 0.85
+		far_mesh_instance.visibility_range_begin_margin = rd * 0.15
+	for c in _chunks:
+		c.visibility_range_end = rd + CHUNK_SIZE * 0.5
+		c.visibility_range_end_margin = 8.0
 
 
 func _on_quality_changed(_preset: int) -> void:
@@ -209,6 +310,7 @@ func _on_quality_changed(_preset: int) -> void:
 		_apply_material_tuning()
 	if material != null:
 		material.set_shader_parameter("use_detail", BaseWorldSettings.quality >= BaseWorldSettings.Quality.MEDIUM)
+	_apply_far_ranges()
 
 
 # ------------------------------------------------------------------ queries for other systems

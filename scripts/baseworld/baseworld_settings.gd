@@ -42,6 +42,7 @@ const PRESETS := {
 		"water_refraction": false,
 		"water_detail": 0.35,
 		"view_distance": 900.0,
+		"render_distance": 60.0,
 		"anisotropic": 1,
 	},
 	Quality.MEDIUM: {
@@ -67,6 +68,7 @@ const PRESETS := {
 		"water_refraction": false,
 		"water_detail": 0.6,
 		"view_distance": 1400.0,
+		"render_distance": 80.0,
 		"anisotropic": 2,
 	},
 	Quality.HIGH: {
@@ -92,6 +94,7 @@ const PRESETS := {
 		"water_refraction": true,
 		"water_detail": 0.85,
 		"view_distance": 2000.0,
+		"render_distance": 100.0,
 		"anisotropic": 3,
 	},
 	Quality.ULTRA: {
@@ -117,6 +120,7 @@ const PRESETS := {
 		"water_refraction": true,
 		"water_detail": 1.0,
 		"view_distance": 2600.0,
+		"render_distance": 130.0,
 		"anisotropic": 4,
 	},
 }
@@ -125,6 +129,9 @@ static var quality: int = Quality.HIGH
 static var animations_enabled: bool = true
 static var touch_controls_enabled: bool = true
 static var render_scale_override: float = -1.0   # < 0 means "use the preset"
+## How far the world is allowed to draw, in metres. The owner's rule: about 100 m,
+## nothing beyond it. 0 means "use the preset".
+static var render_distance_override: float = 0.0
 static var camera_sensitivity: float = 1.0
 static var field_of_view: float = 75.0
 static var day_length_minutes: float = 12.0
@@ -264,6 +271,22 @@ static func set_render_scale(value: float) -> void:
 	save_settings()
 
 
+## Draw distance in metres. Everything the world draws — terrain chunks, trees, grass,
+## water, the camera far plane — is clipped to this, and the fog is tuned so the edge is
+## invisible instead of a hard cut.
+static func render_distance() -> float:
+	if render_distance_override > 0.0:
+		return render_distance_override
+	return float(preset_value("render_distance", 100.0))
+
+
+static func set_render_distance(value: float) -> void:
+	render_distance_override = clampf(value, 40.0, 260.0)
+	apply_quality()
+	save_settings()
+	_notify("quality")
+
+
 static func effective_render_scale() -> float:
 	if render_scale_override > 0.0:
 		return render_scale_override
@@ -306,6 +329,7 @@ static func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("video", "render_scale", render_scale_override)
+	cfg.set_value("video", "render_distance", render_distance_override)
 	cfg.set_value("video", "fov", field_of_view)
 	cfg.set_value("video", "show_fps", show_fps)
 	cfg.set_value("gameplay", "animations", animations_enabled)
@@ -322,6 +346,7 @@ static func load_settings() -> void:
 		return
 	quality = int(cfg.get_value("video", "quality", quality))
 	render_scale_override = float(cfg.get_value("video", "render_scale", render_scale_override))
+	render_distance_override = float(cfg.get_value("video", "render_distance", render_distance_override))
 	field_of_view = float(cfg.get_value("video", "fov", field_of_view))
 	show_fps = bool(cfg.get_value("video", "show_fps", show_fps))
 	animations_enabled = bool(cfg.get_value("gameplay", "animations", animations_enabled))
@@ -334,6 +359,7 @@ static func load_settings() -> void:
 static func reset_to_defaults() -> void:
 	quality = Quality.HIGH if not is_mobile_platform() else Quality.MEDIUM
 	render_scale_override = -1.0
+	render_distance_override = 0.0
 	field_of_view = 75.0
 	camera_sensitivity = 1.0
 	invert_look_y = false

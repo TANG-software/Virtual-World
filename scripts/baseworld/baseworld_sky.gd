@@ -215,20 +215,23 @@ func update_atmosphere() -> void:
 func apply_preset() -> void:
 	var preset := BaseWorldSettings.quality
 	var forward := not BaseWorldSettings.is_low_feature_renderer()
+	var rd := BaseWorldSettings.render_distance()
 
 	# volumetric fog needs Forward+; everywhere else the height fog carries the look
 	var want_volumetric: bool = bool(BaseWorldSettings.preset_value("volumetric_fog", true)) and forward
 	environment.volumetric_fog_enabled = want_volumetric
-	environment.volumetric_fog_length = float(BaseWorldSettings.preset_value("view_distance", 2000.0)) * 0.35
+	environment.volumetric_fog_length = rd * 1.25
 	environment.volumetric_fog_density = 0.008 if want_volumetric else 0.0
 	if fog_volume != null:
 		fog_volume.visible = want_volumetric
 
-	# height fog gets thicker when there is no volumetric fog to do the job
+	# The fog is tied to the draw distance: by the time the world stops drawing, the
+	# haze has already eaten it, so the edge is never visible.
 	var fog_quality := int(BaseWorldSettings.preset_value("fog_quality", 2))
-	environment.fog_density = [0.0022, 0.0016, 0.0011, 0.0008][clampi(fog_quality, 0, 3)]
-	environment.fog_height_density = [0.030, 0.024, 0.020, 0.016][clampi(fog_quality, 0, 3)]
-	environment.fog_aerial_perspective = 0.42
+	var base_density: float = [1.05, 0.92, 0.85, 0.78][clampi(fog_quality, 0, 3)]
+	environment.fog_density = base_density / maxf(40.0, rd)
+	environment.fog_height_density = [0.034, 0.026, 0.020, 0.016][clampi(fog_quality, 0, 3)]
+	environment.fog_aerial_perspective = 0.55
 	if fog_volume != null and fog_volume.material is FogMaterial:
 		var fm := fog_volume.material as FogMaterial
 		fm.density = [0.030, 0.042, 0.055, 0.070][clampi(fog_quality, 0, 3)]
@@ -248,7 +251,7 @@ func apply_preset() -> void:
 
 	# shadows
 	sun.shadow_enabled = preset >= BaseWorldSettings.Quality.MEDIUM
-	sun.directional_shadow_max_distance = float(BaseWorldSettings.preset_value("shadow_distance", 220.0))
+	sun.directional_shadow_max_distance = minf(float(BaseWorldSettings.preset_value("shadow_distance", 220.0)), rd * 1.5)
 	sun.directional_shadow_mode = (
 		DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if preset >= BaseWorldSettings.Quality.HIGH
 		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

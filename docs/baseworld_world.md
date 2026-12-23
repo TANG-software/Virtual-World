@@ -52,43 +52,67 @@ it. Rivers end in the sea, or in a pond when they die inland.
 queries, ~2.4 MB, no trimesh cooking. `tools/baseworld_test.gd` raycasts against it and
 asserts it matches the mesh (0.00 m over 6 probes across mountains, plains and coast).
 
-## Flora
+## The forest
 
-Everything that grows is generated from triangles at load time — no textures, no
-imported models (`scripts/baseworld/baseworld_flora_meshes.gd`). Two things make the low
-poly shapes read as real plants: every mesh bakes its own colour ramp into vertex
-colours (dark at the base, sunlit at the tip), and every mesh is deliberately irregular
-(jittered canopy lumps, ragged conifer rims, curved blades).
+The owner's reference is a dense northern forest: spruce and fir with birch mixed in,
+a closed canopy overhead, ferns and moss underneath, a river with pale cobble bars, and
+haze between the trunks. Everything below exists to hit that.
 
-| Species | Triangles | Where it grows |
+**13 species, all generated from triangles** (`baseworld_flora_meshes.gd`), with baked
+vertex colour ramps — no textures, no imported models:
+
+| Species | Tris (near / far) | Where it grows |
 |---|---|---|
-| grass clump | 60 | open ground below the treeline, any slope under 0.38 |
-| flower | 90 | meadows only: open ground, low altitude, drifting patches |
-| herb | 120 | forest edges and clearings |
-| shrub | 190 | the band where meadow meets forest, half of them in bloom |
-| reeds | 80 | the wet margin of ponds, rivers and the shore |
-| broadleaf | 176 | low, warm, deep forest |
-| conifer | 70 | high and cold, above 35 % of the snow line |
-| birch | 180 | mid altitude, damp |
-| boulder | 42 | steep ground and altitude, where nothing else grows |
+| conifer | 103 / 28 | the forest core and the higher ground: branches start a third of the way up, so the trunk is bare at eye level |
+| birch | 216 / 38 | forest and forest edge, pale banded trunks |
+| broadleaf | 286 / 38 | low, warm ground and the river banks |
+| fern | 262 / 48 | the understory, anywhere the canopy is closed |
+| sapling | 90 | the gap between ferns and canopy |
+| fallen log | 104 | mossy, lying across the floor |
+| shrub | 216 / 40 | the meadow / forest band, half in bloom |
+| grass clump | 65 | open ground, plus the ring that follows the player |
+| flower | 74 | meadows only |
+| herb | 102 | clearings and forest edges |
+| reed | 97 | the wet margin |
+| pebble | 24 | the cobble bars along the water |
+| boulder | 42 | steep ground and altitude |
 
-A 1536 m world at the High preset places about **59 000 plants**: 48 k in the chunk
-scatter (11 k grass clumps, 9.7 k flowers, 11.3 k herbs, 4.3 k shrubs, 8.9 k trees,
-1.8 k boulders) plus a **dense grass ring of 11 200 clumps that follows the player**.
+Two details that matter more than the polycount:
 
-The ring matters: chunk grass can only afford a few hundred clumps per 128 m square, so
-it reads as scattered tufts. `baseworld_grass_ring.gd` keeps a 45 m disc of 14 000
-clumps (scaled by the quality preset) re-filled whenever the player crosses an 8 m cell,
-a slice per frame so walking never stutters. That is what makes the ground underfoot
-look like a meadow instead of a lawn of polka dots.
+* **Two sided lighting.** The foliage shader flips the normal towards the viewer, so the
+  underside of a canopy is lit by the sky instead of rendering as a black ceiling.
+* **Bare trunks.** Conifer branches start at 34 % of the tree height. Before that fix the
+  lowest whorl sat at eye level and the forest was an unreadable wall of dark green.
 
-Placement is verified at scatter time — 0 plants off the ground, 0 in water, worst
-sink 0.18 m.
+The ground agrees with the trees: the height field's canopy noise is stamped into the
+terrain mesh (vertex colour G) and the terrain shader paints leaf litter, moss and a
+darker floor exactly where the trunks are, plus pale gravel on the river bars.
 
-Wind is in the vertex shader: bend scales with height above the instance origin, so
-trunks stay planted while canopies sway, and per-instance custom data carries the phase,
-the tint and a stiffness value (trees stiff, grass loose). Switching animations off
-freezes the whole flora in one uniform.
+## Draw distance and streaming
+
+The owner's rule: **about 100 m, nothing past it.** It is enforced in five places at
+once, so the edge is never visible:
+
+| Where | What it does |
+|---|---|
+| `BaseWorldSettings.render_distance()` | 60 / 80 / 100 / 130 by preset, overridable 40–240 m |
+| player camera | `far = draw distance + 30 m` |
+| terrain chunks | `visibility_range_end = draw distance + 64 m` |
+| every plant | `visibility_range_end = min(species range, draw distance)` |
+| fog | `density = 0.85 / draw distance`, so the world is 60 % haze exactly where it stops |
+
+Past the detailed chunks a single **18 k triangle far mesh** of the whole world takes
+over, so a hilltop still shows a mountain silhouette instead of a void.
+
+**Vegetation streams.** Only the 3×3 chunks around the player exist at any moment: walk
+into a new chunk and one new chunk is scattered (about 30 ms, once every 14 s of
+walking) while the chunk behind is freed. The other 135 chunks of the world are never
+built. Each tree also has two levels of detail — detailed inside 45 m, a third of the
+triangles beyond it.
+
+Measured at the High preset, standing in forest: **9 chunks, 10 300 plants, 1.93 M
+triangles**, all of it inside 100 m. On a phone the Medium preset roughly halves the
+density and drops volumetric fog.
 
 ## Rendering
 
@@ -183,6 +207,7 @@ godot --headless --path . --script tools/baseworld_test.gd            # boots, c
 godot --headless --path . --script tools/baseworld_preview.gd -- 777  # top-down hillshaded PNG of a seed
 godot --headless --path . --script tools/baseworld_export.gd -- 777   # height field + rivers to disk
 godot --headless --path . --script tools/baseworld_flora_report.gd    # triangles per plant species
+godot --headless --path . --script tools/baseworld_test.gd            # also checks the draw distance, streaming and triangle budget
 godot --headless --path . --script tools/baseworld_export_meshes.gd   # plant meshes to OBJ for inspection
 ```
 

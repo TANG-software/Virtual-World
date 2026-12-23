@@ -9,8 +9,9 @@ func _initialize() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345
 	var f = load("res://scripts/baseworld/baseworld_flora_meshes.gd")
-	var specs := ["grass_clump", "herb", "flower", "shrub", "reed_clump",
-		"tree_broadleaf", "tree_conifer", "tree_birch", "boulder"]
+	var specs := ["grass_clump", "herb", "flower", "shrub", "reed_clump", "fern",
+		"sapling", "fallen_log", "pebble", "tree_broadleaf", "tree_conifer",
+		"tree_birch", "boulder"]
 	for name in specs:
 		var mesh: ArrayMesh = f.call(name, rng)
 		if mesh == null:

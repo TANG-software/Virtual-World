@@ -74,7 +74,7 @@ func _ready() -> void:
 	camera.name = "Camera"
 	camera.fov = BaseWorldSettings.field_of_view
 	camera.near = 0.08
-	camera.far = 4000.0
+	camera.far = BaseWorldSettings.render_distance() + 30.0
 	camera.current = true
 	pivot.add_child(camera)
 
@@ -270,7 +270,8 @@ func _on_options_changed() -> void:
 
 func _on_quality_changed(_preset: int) -> void:
 	if camera != null:
-		camera.far = float(BaseWorldSettings.preset_value("view_distance", 2000.0)) * 2.0
+		# nothing past the draw distance is rendered at all
+		camera.far = BaseWorldSettings.render_distance() + 30.0
 
 
 ## What the HUD shows in the corner.

@@ -323,12 +323,16 @@ rivers and ringed by sea. Two details that set it apart:
 * **Rivers that cannot cheat.** Traced on a smoothed copy of the field (so they follow
   valleys, not noise), with momentum for meanders, a visited set so they never double
   back, and a 34 m minimum separation so two channels never flood a shared basin.
-* **Flora that is actually grown.** Grass clumps, meadow flowers, herbs, flowering
-  shrubs, reeds on the wet margins, three tree species (broadleaf, birch, conifer) split
-  by altitude and moisture, and boulders — all generated as geometry with baked vertex
-  colour ramps, about 59 000 instances in a 1536 m world at High, each verified to stand
-  on the ground and out of the water — plus a dense 45 m grass ring that follows the
-  player, so the ground underfoot reads as a meadow rather than scattered tufts.
+* **A forest that reads like the reference photos.** Conifer, birch and broadleaf trees
+  with bare lower trunks and a closed canopy, ferns and saplings underneath, mossy fallen
+  logs, flowering shrubs, reeds and cobble bars along the water — 13 species, all
+  generated as geometry with baked vertex colour ramps. Trunks stay detailed inside 45 m
+  and drop to a third of the triangles beyond it.
+* **A 100 m draw distance that is invisible.** Camera far plane, terrain chunks, every
+  plant's visibility range and the fog all agree on the same limit, and an 18 k triangle
+  far mesh keeps a mountain silhouette on the horizon. Vegetation streams in 3x3 chunks
+  around the player, so only ~10 000 plants exist at once and the rest of the world is
+  never built.
 * **Ponds.** Hollows are found, scooped into bowls with a flat floor and given a water
   surface taken from the bed that actually exists, so the water never cuts into a bank.
 

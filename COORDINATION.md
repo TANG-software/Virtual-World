@@ -341,6 +341,7 @@ A–D and nothing was deleted.
 | Shaders | `shaders/baseworld_{terrain,water,sky,foliage}.gdshader` |
 | Flora | `baseworld_flora_meshes.gd` — procedural grass, flowers, herbs, shrubs, reeds, 3 tree species, boulders |
 | Grass ring | `baseworld_grass_ring.gd` — dense 45 m MultiMesh that follows the player |
+| Draw distance | `BaseWorldSettings.render_distance()` — 60/80/100/130 m, enforced by camera far plane, chunk ranges, plant ranges and fog |
 | Test | `godot --headless --path . --script tools/baseworld_test.gd` |
 | Docs | `docs/baseworld_world.md` |
 

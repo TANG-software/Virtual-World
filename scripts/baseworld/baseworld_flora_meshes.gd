@@ -18,17 +18,17 @@ class_name BaseWorldFloraMeshes
 extends RefCounted
 
 # ------------------------------------------------------------------ palette
-const BARK_DARK := Color(0.157, 0.114, 0.075)
-const BARK_LIGHT := Color(0.318, 0.243, 0.169)
+const BARK_DARK := Color(0.204, 0.161, 0.114)
+const BARK_LIGHT := Color(0.396, 0.325, 0.235)
 const BIRCH_BARK := Color(0.784, 0.776, 0.745)
 const BIRCH_MARK := Color(0.235, 0.216, 0.196)
 
-const LEAF_DEEP := Color(0.055, 0.129, 0.055)
-const LEAF_MID := Color(0.145, 0.267, 0.098)
-const LEAF_SUN := Color(0.353, 0.478, 0.176)
-const CONIFER_DEEP := Color(0.035, 0.098, 0.063)
-const CONIFER_SUN := Color(0.157, 0.290, 0.145)
-const GRASS_DEEP := Color(0.078, 0.157, 0.063)
+const LEAF_DEEP := Color(0.098, 0.196, 0.078)
+const LEAF_MID := Color(0.216, 0.365, 0.129)
+const LEAF_SUN := Color(0.463, 0.596, 0.216)
+const CONIFER_DEEP := Color(0.063, 0.145, 0.086)
+const CONIFER_SUN := Color(0.235, 0.400, 0.180)
+const GRASS_DEEP := Color(0.098, 0.184, 0.071)
 const GRASS_SUN := Color(0.412, 0.549, 0.216)
 const DRY_GRASS := Color(0.545, 0.502, 0.259)
 const HERB_LEAF := Color(0.176, 0.310, 0.122)
@@ -40,6 +40,11 @@ const PETAL_PURPLE := Color(0.573, 0.365, 0.769)
 const PETAL_RED := Color(0.816, 0.239, 0.216)
 const PETAL_PINK := Color(0.925, 0.545, 0.678)
 const PETAL_CENTRE := Color(0.949, 0.706, 0.157)
+const FERN_DARK := Color(0.094, 0.184, 0.063)
+const FERN_LIGHT := Color(0.310, 0.478, 0.145)
+const MOSS := Color(0.204, 0.310, 0.098)
+const PEBBLE_DARK := Color(0.298, 0.290, 0.271)
+const PEBBLE_LIGHT := Color(0.514, 0.494, 0.451)
 const ROCK_DARK := Color(0.216, 0.204, 0.188)
 const ROCK_LIGHT := Color(0.435, 0.412, 0.376)
 
@@ -273,9 +278,9 @@ static func flower(rng: RandomNumberGenerator) -> ArrayMesh:
 
 
 ## A woody shrub: a low mound of leaf blobs with a few stems poking out.
-static func shrub(rng: RandomNumberGenerator) -> ArrayMesh:
+static func shrub(rng: RandomNumberGenerator, low: bool = false) -> ArrayMesh:
 	var st := _st()
-	var lumps := rng.randi_range(4, 6)
+	var lumps := 2 if low else rng.randi_range(4, 6)
 	var spread := rng.randf_range(0.5, 0.95)
 	var height := rng.randf_range(0.7, 1.25)
 	for i in lumps:
@@ -283,7 +288,8 @@ static func shrub(rng: RandomNumberGenerator) -> ArrayMesh:
 		var dist := rng.randf_range(0.0, spread)
 		var c := Vector3(cos(ang) * dist, height * rng.randf_range(0.45, 1.0), sin(ang) * dist)
 		var r := rng.randf_range(0.34, 0.58)
-		_blob(st, c, r, 6, 3, LEAF_DEEP, LEAF_MID.lerp(LEAF_SUN, rng.randf_range(0.2, 0.7)),
+		_blob(st, c, r, 4 if low else 6, 2 if low else 3, LEAF_DEEP,
+			LEAF_MID.lerp(LEAF_SUN, rng.randf_range(0.2, 0.7)),
 			0.22, rng, Vector3(1.0, 0.82, 1.0), true)
 	# a few woody stems at the base
 	for i in 3:
@@ -323,13 +329,18 @@ static func reed_clump(rng: RandomNumberGenerator) -> ArrayMesh:
 
 
 ## Broadleaf tree: leaning trunk, three branches, five jittered canopy lumps.
-static func tree_broadleaf(rng: RandomNumberGenerator) -> ArrayMesh:
+static func tree_broadleaf(rng: RandomNumberGenerator, low: bool = false) -> ArrayMesh:
 	var st := _st()
+	if low:
+		return _tree_broadleaf_lod(rng)
 	var height := rng.randf_range(4.6, 7.2)
 	var lean := Vector3(rng.randf_range(-0.28, 0.28), 0.0, rng.randf_range(-0.28, 0.28))
 	var mid := Vector3(0.0, height * 0.55, 0.0) + lean * 0.5
 	var top := Vector3(0.0, height * 0.86, 0.0) + lean
-	_tube(st, Vector3.ZERO, mid, 0.30, 0.19, 7, BARK_DARK, BARK_LIGHT)
+	_tube(st, Vector3.ZERO, Vector3(0.0, height * 0.22, 0.0) + lean * 0.2, 0.31, 0.26, 7,
+		BARK_DARK.lerp(MOSS, 0.55), BARK_DARK.lerp(MOSS, 0.25))
+	_tube(st, Vector3(0.0, height * 0.22, 0.0) + lean * 0.2, mid, 0.26, 0.19, 7,
+		BARK_DARK.lerp(MOSS, 0.2), BARK_LIGHT)
 	_tube(st, mid, top, 0.19, 0.10, 6, BARK_DARK, BARK_LIGHT)
 	for i in 3:
 		var ang := TAU * float(i) / 3.0 + rng.randf_range(-0.6, 0.6)
@@ -352,30 +363,36 @@ static func tree_broadleaf(rng: RandomNumberGenerator) -> ArrayMesh:
 
 
 ## Spruce / fir: a narrow trunk under six ragged cone layers.
-static func tree_conifer(rng: RandomNumberGenerator) -> ArrayMesh:
+static func tree_conifer(rng: RandomNumberGenerator, low: bool = false) -> ArrayMesh:
 	var st := _st()
-	var height := rng.randf_range(6.0, 9.5)
+	if low:
+		return _tree_conifer_lod(rng)
+	var height := rng.randf_range(9.0, 15.0)
 	var trunk_top := Vector3(0.0, height * 0.42, 0.0)
-	_tube(st, Vector3.ZERO, trunk_top, 0.22, 0.10, 6, BARK_DARK, BARK_LIGHT)
+	_tube(st, Vector3.ZERO, Vector3(0.0, height * 0.18, 0.0), 0.26, 0.22, 6,
+		BARK_DARK.lerp(MOSS, 0.5), BARK_DARK)
+	_tube(st, Vector3(0.0, height * 0.18, 0.0), trunk_top, 0.22, 0.10, 6, BARK_DARK, BARK_LIGHT)
 	_tube(st, trunk_top, Vector3(0.0, height * 0.95, 0.0), 0.10, 0.03, 5, BARK_DARK, BARK_LIGHT)
 
-	var layers := 6
+	var layers := 9
 	for i in layers:
 		var t := float(i) / float(layers - 1)
-		var y := height * (0.16 + 0.66 * t)
-		var radius: float = lerpf(1.55, 0.34, t) * rng.randf_range(0.9, 1.1)
-		var cone_h: float = height * 0.30 * lerpf(1.0, 0.55, t)
+		var y := height * (0.34 + 0.56 * t)
+		var radius: float = lerpf(1.95, 0.28, pow(t, 0.85)) * rng.randf_range(0.88, 1.12)
+		var cone_h: float = height * 0.26 * lerpf(1.0, 0.45, t)
 		_cone(st, Vector3(0.0, y, 0.0), radius, cone_h, 7,
-			CONIFER_DEEP, CONIFER_SUN.lerp(CONIFER_DEEP, t * 0.5), rng, 0.35)
+			CONIFER_DEEP, CONIFER_SUN.lerp(CONIFER_DEEP, t * 0.55), rng, 0.38)
 	# crown tip
-	_cone(st, Vector3(0.0, height * 0.80, 0.0), 0.30, height * 0.20, 6,
+	_cone(st, Vector3(0.0, height * 0.86, 0.0), 0.26, height * 0.16, 6,
 		CONIFER_DEEP, CONIFER_SUN, rng, 0.25)
 	return _commit(st)
 
 
 ## Birch: slim pale trunk with dark marks, small bright crown.
-static func tree_birch(rng: RandomNumberGenerator) -> ArrayMesh:
+static func tree_birch(rng: RandomNumberGenerator, low: bool = false) -> ArrayMesh:
 	var st := _st()
+	if low:
+		return _tree_birch_lod(rng)
 	var height := rng.randf_range(5.2, 7.4)
 	var lean := Vector3(rng.randf_range(-0.22, 0.22), 0.0, rng.randf_range(-0.22, 0.22))
 	var sections := 4
@@ -400,12 +417,143 @@ static func tree_birch(rng: RandomNumberGenerator) -> ArrayMesh:
 	return _commit(st)
 
 
+## --- distant tree variants -------------------------------------------------------
+## A third of the triangles, drawn from 45 m out where the silhouette is all you can
+## read anyway. Same species, same colours, same wind.
+
+static func _tree_broadleaf_lod(rng: RandomNumberGenerator) -> ArrayMesh:
+	var st := _st()
+	var height := rng.randf_range(4.6, 7.2)
+	var lean := Vector3(rng.randf_range(-0.25, 0.25), 0.0, rng.randf_range(-0.25, 0.25))
+	var top := Vector3(0.0, height * 0.72, 0.0) + lean
+	_tube(st, Vector3.ZERO, top, 0.26, 0.10, 4, BARK_DARK.lerp(MOSS, 0.3), BARK_LIGHT)
+	var crown := top + Vector3(0.0, height * 0.14, 0.0)
+	for i in 3:
+		var ang := TAU * float(i) / 3.0 + rng.randf_range(-0.5, 0.5)
+		var dist := rng.randf_range(0.2, 1.0)
+		var c := crown + Vector3(cos(ang) * dist, rng.randf_range(-0.2, 0.8), sin(ang) * dist)
+		_blob(st, c, rng.randf_range(1.0, 1.6), 5, 2, LEAF_DEEP,
+			LEAF_MID.lerp(LEAF_SUN, rng.randf_range(0.3, 0.9)), 0.3, rng, Vector3(1.0, 0.85, 1.0))
+	return _commit(st)
+
+
+static func _tree_conifer_lod(rng: RandomNumberGenerator) -> ArrayMesh:
+	var st := _st()
+	var height := rng.randf_range(9.0, 15.0)
+	_tube(st, Vector3.ZERO, Vector3(0.0, height * 0.9, 0.0), 0.20, 0.05, 4,
+		BARK_DARK.lerp(MOSS, 0.3), BARK_LIGHT)
+	for i in 4:
+		var t := float(i) / 3.0
+		var y := height * (0.36 + 0.54 * t)
+		var radius: float = lerpf(1.85, 0.32, pow(t, 0.85))
+		_cone(st, Vector3(0.0, y, 0.0), radius, height * 0.30 * lerpf(1.0, 0.5, t), 5,
+			CONIFER_DEEP, CONIFER_SUN.lerp(CONIFER_DEEP, t * 0.55), rng, 0.35)
+	return _commit(st)
+
+
+static func _tree_birch_lod(rng: RandomNumberGenerator) -> ArrayMesh:
+	var st := _st()
+	var height := rng.randf_range(5.2, 7.4)
+	var lean := Vector3(rng.randf_range(-0.2, 0.2), 0.0, rng.randf_range(-0.2, 0.2))
+	var top := Vector3(0.0, height * 0.86, 0.0) + lean
+	_tube(st, Vector3.ZERO, top, 0.11, 0.04, 4, BIRCH_BARK, BIRCH_MARK.lerp(BIRCH_BARK, 0.6))
+	var crown := top + Vector3(0.0, height * 0.08, 0.0)
+	for i in 3:
+		var ang := TAU * float(i) / 3.0 + rng.randf_range(-0.5, 0.5)
+		var dist := rng.randf_range(0.1, 0.8)
+		var c := crown + Vector3(cos(ang) * dist, rng.randf_range(-0.2, 0.8), sin(ang) * dist)
+		_blob(st, c, rng.randf_range(0.8, 1.2), 5, 2, LEAF_MID, LEAF_SUN.lightened(0.1),
+			0.3, rng, Vector3(1.0, 0.9, 1.0))
+	return _commit(st)
+
+
 ## A weathered boulder: a squashed, heavily jittered blob.
 static func boulder(rng: RandomNumberGenerator) -> ArrayMesh:
 	var st := _st()
 	var radius := rng.randf_range(0.7, 1.15)
 	_blob(st, Vector3(0.0, radius * 0.55, 0.0), radius, 7, 4, ROCK_DARK, ROCK_LIGHT,
 		0.22, rng, Vector3(1.15, 0.78, 1.0), true)
+	return _commit(st)
+
+
+## A fern: arching fronds with paired leaflets. The signature plant of the reference
+## photos' understory.
+static func fern(rng: RandomNumberGenerator, low: bool = false) -> ArrayMesh:
+	var st := _st()
+	var fronds := rng.randi_range(3, 4) if low else rng.randi_range(6, 9)
+	for f in fronds:
+		var ang := TAU * float(f) / float(fronds) + rng.randf_range(-0.35, 0.35)
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var length := rng.randf_range(0.45, 0.90)
+		var rise := rng.randf_range(0.45, 0.95)
+		var prev := Vector3(rng.randf_range(-0.03, 0.03), 0.02, rng.randf_range(-0.03, 0.03))
+		var segs := 2 if low else 4
+		for i in range(1, segs + 1):
+			var t := float(i) / float(segs)
+			var p: Vector3 = prev + dir * (length / float(segs)) 				+ Vector3(0.0, rise * (sin(t * PI * 0.8) - sin((t - 1.0 / float(segs)) * PI * 0.8)), 0.0)
+			_tube(st, prev, p, 0.014 * (1.0 - t * 0.6), 0.010 * (1.0 - t * 0.7), 3,
+				FERN_DARK, FERN_LIGHT)
+			if i >= 2 and not low:
+				for side in [-1, 1]:
+					var perp := Vector3(-dir.z, 0.0, dir.x) * float(side)
+					var leaf_dir := (perp * 0.9 + dir * 0.30 + Vector3(0.0, 0.30, 0.0)).normalized()
+					_blade(st, p, leaf_dir, 0.12 * (1.0 - t * 0.35), 0.055,
+						FERN_DARK, FERN_LIGHT, 2, Vector3(0.0, -0.02, 0.0))
+			prev = p
+	return _commit(st)
+
+
+## A young tree: enough to fill the understory between the ferns and the canopy.
+static func sapling(rng: RandomNumberGenerator) -> ArrayMesh:
+	var st := _st()
+	var height := rng.randf_range(1.3, 2.6)
+	var lean := Vector3(rng.randf_range(-0.18, 0.18), 0.0, rng.randf_range(-0.18, 0.18))
+	_tube(st, Vector3.ZERO, Vector3(0.0, height, 0.0) + lean, 0.055, 0.025, 5,
+		BARK_DARK.lerp(MOSS, 0.35), BARK_LIGHT)
+	var crown := Vector3(0.0, height, 0.0) + lean
+	for i in 4:
+		var ang := TAU * float(i) / 4.0 + rng.randf_range(-0.6, 0.6)
+		var dist := rng.randf_range(0.05, 0.38)
+		var c := crown + Vector3(cos(ang) * dist, rng.randf_range(-0.1, 0.45), sin(ang) * dist)
+		_blob(st, c, rng.randf_range(0.22, 0.42), 5, 3, LEAF_DEEP,
+			LEAF_MID.lerp(LEAF_SUN, rng.randf_range(0.3, 0.9)), 0.3, rng, Vector3(1.0, 0.85, 1.0))
+	return _commit(st)
+
+
+## A fallen log, mossy on top, the way they lie across the forest floor in the photos.
+static func fallen_log(rng: RandomNumberGenerator) -> ArrayMesh:
+	var st := _st()
+	var length := rng.randf_range(2.2, 4.5)
+	var radius := rng.randf_range(0.16, 0.30)
+	var dir := Vector3(rng.randf_range(0.85, 1.0), 0.0, rng.randf_range(-0.35, 0.35)).normalized()
+	var start := -dir * length * 0.5
+	var mid := start + dir * length * 0.5 + Vector3(0.0, radius * 0.25, 0.0)
+	var end := start + dir * length
+	_tube(st, start, mid, radius * 0.9, radius, 6, BARK_DARK, BARK_DARK.lerp(BARK_LIGHT, 0.4))
+	_tube(st, mid, end, radius, radius * 0.75, 6, BARK_DARK.lerp(BARK_LIGHT, 0.4), BARK_LIGHT)
+	# moss along the top
+	var caps := int(length / 0.5)
+	for i in caps:
+		var t := (float(i) + 0.5) / float(caps)
+		var c := start.lerp(end, t) + Vector3(0.0, radius * 0.75, 0.0)
+		_blob(st, c, radius * rng.randf_range(0.45, 0.75), 4, 2, MOSS.darkened(0.25), MOSS,
+			0.3, rng, Vector3(1.4, 0.4, 1.2))
+	# a couple of broken branch stubs
+	for i in 2:
+		var t := rng.randf_range(0.2, 0.8)
+		var base := start.lerp(end, t)
+		var bdir := Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(0.5, 1.0), rng.randf_range(-0.4, 0.4))
+		_tube(st, base, base + bdir * rng.randf_range(0.25, 0.5), radius * 0.35, 0.02, 4,
+			BARK_DARK, BARK_LIGHT)
+	return _commit(st)
+
+
+## A river pebble, for the cobble bars the water leaves behind.
+static func pebble(rng: RandomNumberGenerator) -> ArrayMesh:
+	var st := _st()
+	var r := rng.randf_range(0.10, 0.26)
+	_blob(st, Vector3(0.0, r * 0.42, 0.0), r, 6, 3, PEBBLE_DARK, PEBBLE_LIGHT,
+		0.26, rng, Vector3(1.25, 0.62, 1.0), true)
 	return _commit(st)
 
 

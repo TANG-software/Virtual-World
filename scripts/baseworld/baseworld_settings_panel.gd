@@ -20,6 +20,7 @@ var _anim_check: CheckButton
 var _touch_check: CheckButton
 var _fps_check: CheckButton
 var _scale_slider: HSlider
+var _distance_slider: HSlider
 var _sens_slider: HSlider
 var _fov_slider: HSlider
 var _day_slider: HSlider
@@ -93,6 +94,10 @@ func _build() -> void:
 
 	_scale_slider = _add_slider(root, "Render scale", 50.0, 100.0, 5.0, BaseWorldSettings.effective_render_scale() * 100.0)
 	_scale_slider.value_changed.connect(_on_scale_changed)
+
+	_distance_slider = _add_slider(root, "Draw distance (metres)", 40.0, 240.0, 10.0,
+		BaseWorldSettings.render_distance())
+	_distance_slider.value_changed.connect(_on_distance_changed)
 
 	# ---- toggles
 	_anim_check = _add_check(root, "Animations (wind, water, day / night)")
@@ -216,6 +221,7 @@ func _sync() -> void:
 	_touch_check.set_pressed_no_signal(BaseWorldSettings.touch_controls_enabled)
 	_fps_check.set_pressed_no_signal(BaseWorldSettings.show_fps)
 	_scale_slider.set_value_no_signal(BaseWorldSettings.effective_render_scale() * 100.0)
+	_distance_slider.set_value_no_signal(BaseWorldSettings.render_distance())
 	_sens_slider.set_value_no_signal(BaseWorldSettings.camera_sensitivity * 100.0)
 	_fov_slider.set_value_no_signal(BaseWorldSettings.field_of_view)
 	_day_slider.set_value_no_signal(BaseWorldSettings.day_length_minutes)
@@ -251,6 +257,10 @@ func _on_touch_toggled(value: bool) -> void:
 
 func _on_scale_changed(value: float) -> void:
 	BaseWorldSettings.set_render_scale(value / 100.0)
+
+
+func _on_distance_changed(value: float) -> void:
+	BaseWorldSettings.set_render_distance(value)
 
 
 func _on_time_changed(value: float) -> void:

@@ -129,18 +129,20 @@ func _finish_world(generated: BaseWorldTerrainData) -> void:
 		water.build(data)
 
 	if hud != null:
-		hud.set_loading(true, "Seeding grass and forests", 0.88)
+		hud.set_loading(true, "Growing the forest", 0.88)
 	await get_tree().process_frame
+
+	var spawn := data.find_spawn_point()
 
 	if vegetation != null:
 		vegetation.build_progress.connect(_on_vegetation_progress)
-		await vegetation.build_async(data)
+		await vegetation.build_async(data, spawn)
 		vegetation.build_progress.disconnect(_on_vegetation_progress)
 
 	await get_tree().process_frame
 
 	if auto_spawn and player != null:
-		player.setup(terrain, water, data.find_spawn_point())
+		player.setup(terrain, water, spawn)
 
 	if vegetation != null and player != null:
 		vegetation.set_player(player)

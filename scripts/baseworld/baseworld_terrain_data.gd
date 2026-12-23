@@ -56,6 +56,7 @@ var _n_detail: FastNoiseLite
 var _n_micro: FastNoiseLite
 var _n_edge: FastNoiseLite
 var _n_river_jitter: FastNoiseLite
+var _n_canopy: FastNoiseLite
 ## Smoothed copy of the height field. Rivers are traced on this so they follow the
 ## big valley shapes instead of getting caught in every bump of the micro detail.
 var _trace_field := PackedFloat32Array()
@@ -93,6 +94,9 @@ func _build_noise() -> void:
 	_n_micro = _make(seed_value + 71, 0.06, FastNoiseLite.FRACTAL_FBM, 3, 2.0, 0.5)
 	_n_edge = _make(seed_value + 83, 0.0032, FastNoiseLite.FRACTAL_FBM, 2, 2.0, 0.5)
 	_n_river_jitter = _make(seed_value + 97, 0.006, FastNoiseLite.FRACTAL_FBM, 2, 2.0, 0.5)
+	# The forest mask. The vegetation scatters from this and the terrain shader paints
+	# the forest floor from it, so the dark ground and the trunks always line up.
+	_n_canopy = _make(seed_value + 991, 0.0042, FastNoiseLite.FRACTAL_FBM, 3, 2.0, 0.5)
 
 
 func _make(s: int, freq: float, fractal: int, octaves: int, lacunarity: float, gain: float) -> FastNoiseLite:
@@ -618,6 +622,16 @@ func height_at(wx: float, wz: float) -> float:
 	var h01: float = heights[z1 * res + x0]
 	var h11: float = heights[z1 * res + x1]
 	return lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
+
+
+## Raw forest density noise, -1..1. Above ~-0.1 is forest, below is open ground.
+func canopy_at(wx: float, wz: float) -> float:
+	return _n_canopy.get_noise_2d(wx, wz)
+
+
+## 0..1 forest cover, for the terrain shader's forest floor.
+func canopy_cover_at(wx: float, wz: float) -> float:
+	return clampf(canopy_at(wx, wz) * 0.5 + 0.5, 0.0, 1.0)
 
 
 ## Bilinear river wetness, 0..1.
