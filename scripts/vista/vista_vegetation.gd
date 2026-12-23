@@ -29,6 +29,11 @@ var hydrology: VistaHydrology
 var player: Node3D
 
 var mat_foliage: ShaderMaterial
+## When true this node only scatters rocks and fallen logs. The plants come from
+## the shared scripts/flora/ module instead (FloraSystem), which has the species
+## and the ecology; keeping the rocks here means World D still has scree on the
+## slopes without duplicating a whole vegetation system.
+var props_only: bool = false
 
 var _world_species: Array[Dictionary] = []
 var _disc: Array[Dictionary] = []
@@ -73,8 +78,9 @@ func build(t: VistaTerrain, h: VistaHydrology, p: Node3D, progress: Callable) ->
 		progress.call(0.90 + 0.08 * float(cj) / float(terrain.grid), "Planting forests and meadows")
 		await get_tree().process_frame
 
-	_build_disc()
-	_start_rescatter(true)
+	if not props_only:
+		_build_disc()
+		_start_rescatter(true)
 	built = true
 	progress.call(0.99, "Ground cover ready")
 
@@ -164,6 +170,13 @@ func _build_species() -> void:
 	# Scale the per-chunk caps by the tier density.
 	for sp: Dictionary in _world_species:
 		sp["cap"] = maxi(1, int(float(sp["per_chunk"]) * v))
+	if props_only:
+		var keep: Array[Dictionary] = []
+		for sp: Dictionary in _world_species:
+			var k: int = int(sp["kind"])
+			if k == K.LOG or k == K.ROCK:
+				keep.append(sp)
+		_world_species = keep
 	print("[flora] species: ", _world_species.size(), "  veg density ", v)
 
 ## Acceptance probability for a plant at a point. 0 = cannot grow here.

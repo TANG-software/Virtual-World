@@ -237,7 +237,7 @@ func _apply_display() -> void:
 	if env == null:
 		return
 	var s: float = VistaSettings.fog_density
-	env.fog_density = 0.0021 * s
+	env.fog_density = float(VistaSettings.tier_value("fog")) * s
 	env.fog_height_density = 0.035 * s
 	env.fog_aerial_perspective = 0.55 * clampf(s, 0.0, 1.4)
 	env.volumetric_fog_density = 0.012 * s

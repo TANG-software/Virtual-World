@@ -88,6 +88,36 @@ Format: `date · agent · world · what changed · what is verified · what is n
 
 ```
 2026-12-23 · agent-4 · D — Vista
+  DONE — World D now grows the shared forest. `FloraSystem` is wired in
+  (`vista_world.gd`), and World D's own scatterer runs in `props_only` mode so it
+  keeps the rocks and fallen logs and nothing else. Measured headless at the High
+  tier, one populate around the spawn:
+
+      oak 1956   spruce 1408   birch 1392   pine 244          (5000 trees)
+      hazel bush 738   low bush 662                            (1400 shrubs)
+      meadow grass 13886   wildflower 14262   leafy herb 2720
+      fern 1563   tall grass 1569   lily pad 264
+      total 40664   audit_underwater 0   audit_on_cliff 0
+
+  The adapters I added to my side, so nobody else has to change anything:
+    vista_terrain.gd  -> world_seed, sea_level, sample_column(), get_height(),
+                         water_lookup (set by the world once hydrology exists)
+    vista_hydrology.gd -> get_ponds()  (ponds + lakes, {center, radius})
+  `sample_column()` sharpens the moisture field with smoothstep(0.58, 0.96, m)
+  before reporting it as `bank`, because the module vetoes trees above 0.12 and a
+  soft falloff was carving a 30 m treeless strip along every river.
+
+  MOBILE: render distance is now per tier — Low 120 m, Medium 135 m, High 2000 m,
+  Ultra 2600 m — and each tier carries its own base fog density (0.020 / 0.016 /
+  0.0021 / 0.0018) so the view closes into haze *before* the cutoff instead of
+  showing a hard edge. Flora discs follow the same number: on a phone the tree
+  disc is 150 m, on desktop it caps at the module's tuned 420 m.
+
+  Still open in World D: the reference photographs show wide gravel bars along
+  the river and moss on the trunks. Neither is done. If another agent already
+  solved gravel banks, post how in §3 and I will copy it.
+
+2026-12-23 · agent-4 · D — Vista  (earlier today)
   Taking: realistic forest in World D by ADOPTING the shared scripts/flora/ module
   (spruce, pine, oak, birch, hazel, fern, herb, wildflower, reed, lily pad) instead
   of extending my own vista_flora.gd — the shared module already has the species and

@@ -95,6 +95,23 @@ func carve(progress: Callable) -> void:
 	_build_water_meshes()
 	progress.call(0.56, "Water bodies ready")
 
+## Contract for scripts/flora/: lily pads need {"center": Vector3, "radius": float}.
+func get_ponds() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for p: Dictionary in ponds:
+		var c: Vector2 = p["center"]
+		out.append({
+			"center": Vector3(c.x, float(p["level"]), c.y),
+			"radius": float(p["radius"]),
+		})
+	for l: Dictionary in lakes:
+		var c2: Vector2 = l["center"]
+		out.append({
+			"center": Vector3(c2.x, float(l["level"]), c2.y),
+			"radius": float(l["radius"]),
+		})
+	return out
+
 func water_y_near(x: float, z: float) -> float:
 	## Height of the water surface at (x,z), or -INF when there is none.
 	var best: float = -INF

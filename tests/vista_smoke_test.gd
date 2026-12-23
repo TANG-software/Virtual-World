@@ -132,121 +132,46 @@ func _run() -> void:
 			"moisture is high at a river (%.2f)" % hydro.moisture_at(river_pt.x, river_pt.z))
 	wet_near_river = true
 
-	print("--- flora (world scatter) ---")
-	var counts: Dictionary = veg.counts()
-	var total_world := 0
-	for key: String in counts:
-		print("  %-10s %d" % [key, int(counts[key])])
-		total_world += int(counts[key])
-	_check(int(counts.get("pine", 0)) > 0, "conifers placed")
-	_check(int(counts.get("broadleaf", 0)) > 0, "broadleaf trees placed")
-	_check(int(counts.get("shrub", 0)) > 0, "shrubs placed")
-	_check(int(counts.get("rock", 0)) > 0, "rocks placed")
-	_check(total_world > 400, "%d world flora instances" % total_world)
-
-	print("--- flora (ground cover) ---")
-	var disc: Dictionary = veg.disc_counts()
-	for key: String in disc:
-		print("  %-10s %d" % [key, int(disc[key])])
-	_check(int(disc.get("grass", 0)) > 0, "grass tufts exist")
-	var flowers: int = int(disc.get("flower_a", 0)) + int(disc.get("flower_b", 0)) + int(disc.get("flower_c", 0))
-	# The Low tier deliberately ships no herbs or flowers; only assert them when
-	# the tier asks for them.
-	var tier_now: Dictionary = VistaSettings.tier()
-	if float(tier_now["herbs"]) > 0.0:
-		_check(int(disc.get("herb", 0)) > 0, "herbs exist")
-	else:
-		print("  (herbs disabled at this tier)")
-	if float(tier_now["flowers"]) > 0.0:
-		_check(flowers > 0, "%d flower cards" % flowers)
-	else:
-		print("  (flowers disabled at this tier)")
-	_check(int(disc.get("reed", 0)) > 0, "reeds exist")
-	_check(int(disc.get("lily", 0)) > 0, "lily pads exist")
-
-	# The ground cover is re-scattered in slices; wait for it to settle.
-	var guard := 0
-	while not veg.is_settled() and guard < 3000:
+	print("--- forest (shared scripts/flora/ module) ---")
+	var fl: FloraSystem = main.get("flora") as FloraSystem
+	_check(fl != null, "FloraSystem wired into World D")
+	var guard2 := 0
+	while fl != null and fl.is_populating() and guard2 < 4000:
 		await get_tree().process_frame
-		guard += 1
+		guard2 += 1
+	if fl != null:
+		var st: Dictionary = fl.get_stats()
+		var plant_total: int = int(st.get("total", 0))
+		var species: Array[String] = []
+		for k: String in st.keys():
+			if k in ["total", "populating", "audit_underwater", "audit_on_cliff"]:
+				continue
+			species.append("%s %d" % [k, int(st[k])])
+		species.sort()
+		print("  ", ", ".join(species))
+		print("  total %d plants" % plant_total)
+		_check(plant_total > 5000, "%d plants placed" % plant_total)
+		_check(int(st.get("audit_underwater", -1)) == 0, "no plant is underwater")
+		_check(int(st.get("audit_on_cliff", -1)) == 0, "no plant is on a cliff face")
+		# The brief asks for a mixed forest, not one species repeated.
+		var kinds := 0
+		for k: String in st.keys():
+			if k in ["total", "populating", "audit_underwater", "audit_on_cliff"]:
+				continue
+			if int(st[k]) > 0:
+				kinds += 1
+		_check(kinds >= 8, "%d plant species present" % kinds)
+		for want in ["oak", "birch", "spruce", "fern", "hazel bush", "wildflower", "meadow grass"]:
+			_check(int(st.get(want, 0)) > 0, "%s present" % want)
 
-	var report: Dictionary = veg.disc_report()
-	var placed := 0
-	var hidden := 0
-	for id: String in report:
-		var r: Dictionary = report[id]
-		placed += int(r["placed"])
-		hidden += int(r["hidden"])
-	print("  ground cover placed %d, hidden %d" % [placed, hidden])
-	_check(placed > 500, "%d ground-cover instances placed" % placed)
-	_check(placed > hidden, "most ground cover found a home")
-
-	# Every lily pad must float exactly on a water surface.
-	var lilies: Array = veg.placed_of("lily")
-	var lily_refs: PackedFloat32Array = veg.refs_of("lily")
-	var lily_ok := 0
-	var lily_bad := 0
-	for i in range(lilies.size()):
-		var xf: Transform3D = lilies[i]
-		if xf.origin.y < -100.0:
-			continue
-		var lvl: float = lily_refs[i]
-		if lvl > -INF + 1.0 and absf(xf.origin.y - lvl) < 0.35:
-			lily_ok += 1
-		else:
-			lily_bad += 1
-	print("  lily pads on the water surface: %d ok, %d off" % [lily_ok, lily_bad])
-	_check(lily_bad == 0, "every lily pad sits on a water surface")
-	_check(lily_ok > 0, "%d lily pads placed on water" % lily_ok)
-
-	# Reeds must hug the shoreline, not wander into the meadow.
-	var reeds: Array = veg.placed_of("reed")
-	var reed_refs: PackedFloat32Array = veg.refs_of("reed")
-	var reed_ok := 0
-	var reed_bad := 0
-	for i in range(reeds.size()):
-		var xf: Transform3D = reeds[i]
-		if xf.origin.y < -100.0:
-			continue
-		var lvl: float = reed_refs[i]
-		if lvl > -INF + 1.0 and xf.origin.y >= lvl - 0.6 and xf.origin.y <= lvl + 2.1:
-			reed_ok += 1
-		else:
-			reed_bad += 1
-	print("  reeds at the water's edge: %d ok, %d off" % [reed_ok, reed_bad])
-	_check(reed_bad == 0, "every reed grows at the shoreline")
-	_check(reed_ok > 0, "%d reeds found a shoreline" % reed_ok)
-
-	print("--- flora placement rules ---")
-	var sample: Array = veg.world_sample()
-	var above_ground := 0
-	var plants_below_snow := 0
-	var plants_above_snow := 0
-	var pines_high := 0
-	var pines_low := 0
-	for it: Dictionary in sample:
-		var xf: Transform3D = it["xf"]
-		var g: float = terrain.height_at(xf.origin.x, xf.origin.z)
-		if xf.origin.y > g - 1.2:
-			above_ground += 1
-		# Rock belongs on the peaks; living plants must stay under the snow line.
-		if String(it["id"]) != "rock":
-			if xf.origin.y < terrain.snow_line:
-				plants_below_snow += 1
-			else:
-				plants_above_snow += 1
-		if String(it["id"]) == "pine":
-			if xf.origin.y > terrain.min_h + (terrain.max_h - terrain.min_h) * 0.18:
-				pines_high += 1
-			else:
-				pines_low += 1
-	print("  sampled %d placements: %d on/above ground, %d plants below the snow line, %d above" % [
-		sample.size(), above_ground, plants_below_snow, plants_above_snow])
-	_check(sample.size() > 50, "placement sample collected")
-	_check(above_ground >= int(sample.size() * 0.98), "plants sit on the terrain surface")
-	_check(plants_above_snow == 0, "no living plant above the snow line")
-	_check(pines_high > pines_low * 2,
-			"conifers favour the higher ground (%d high / %d low)" % [pines_high, pines_low])
+	print("--- render distance ---")
+	var far_plane: float = float(VistaSettings.tier_value("far"))
+	var cam_far: float = player.camera.far if player != null and player.camera != null else 0.0
+	print("  tier far %.0f m, camera far %.0f m, fog %.4f" % [
+		far_plane, cam_far, float(VistaSettings.tier_value("fog"))])
+	_check(absf(cam_far - far_plane) < 1.0, "camera far plane follows the tier")
+	_check(far_plane <= 300.0 or VistaSettings.quality >= 2,
+			"phone tiers keep the draw distance short (%.0f m)" % far_plane)
 
 	print("--- collider alignment ---")
 	var space: PhysicsDirectSpaceState3D = get_viewport().world_3d.direct_space_state

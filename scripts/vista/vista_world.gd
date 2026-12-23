@@ -12,6 +12,10 @@ var terrain: VistaTerrain
 var hydrology: VistaHydrology
 var atmosphere: VistaAtmosphere
 var vegetation: VistaVegetation
+## The shared vegetation module (scripts/flora/). World D uses it for the forest
+## rather than growing its own: it already has spruce, pine, oak, birch, hazel,
+## fern, herb, wildflower, reed and lily pads with ecology-driven placement.
+var flora: FloraSystem
 var player: CharacterBody3D
 var hud: VistaHud
 var touch: VistaTouchControls
@@ -83,10 +87,32 @@ func build_world(seed_value: int) -> void:
 	_world_root.add_child(player)
 	player.setup(self, terrain)
 
+	# Rocks and fallen logs stay with World D's own scatterer; every living plant
+	# comes from the shared flora module (see CONTACT.md section 3).
 	vegetation = VistaVegetation.new()
-	vegetation.name = "VistaVegetation"
+	vegetation.name = "VistaProps"
+	vegetation.props_only = true
 	_world_root.add_child(vegetation)
 	await vegetation.build(terrain, hydrology, player, func(p: float, label: String) -> void: hud.set_progress(p, label))
+
+	terrain.water_lookup = hydrology
+	flora = FloraSystem.new()
+	flora.name = "VistaFlora"
+	_world_root.add_child(flora)
+	flora.setup(terrain, atmosphere, hydrology)
+	var view: float = float(VistaSettings.tier_value("far"))
+	flora.tree_line = terrain.tree_line
+	# The flora module is tuned around a 420 m tree disc and a 145 m ground disc.
+	# On a phone the view distance is ~120 m, so the same budget fills a much
+	# smaller disc and the near forest gets dense; on desktop the cap stops 5000
+	# trees being spread so thin that the wood looks like scattered sticks.
+	flora.tree_radius = clampf(view + 15.0, 120.0, 420.0)
+	flora.ground_radius = clampf(view, 110.0, 145.0)
+	flora.refresh_distance = clampf(view * 0.45, 45.0, 220.0)
+	flora.set_quality(VistaSettings.quality, VistaSettings.animations_active(),
+			VistaSettings.flora_scale())
+	flora.populate(player.global_position)
+	hud.set_progress(0.97, "Growing the forest")
 
 	atmosphere.attach_camera(player.camera)
 
@@ -125,6 +151,7 @@ func _teardown() -> void:
 	hydrology = null
 	atmosphere = null
 	vegetation = null
+	flora = null
 	player = null
 
 # ---------------------------------------------------------------- spawn -----
@@ -162,6 +189,13 @@ func _find_spawn() -> Vector3:
 	return best
 
 # --------------------------------------------------------------- events -----
+
+func _process(_delta: float) -> void:
+	# FloraSystem re-scatters in stages around the player; populate() is a cheap
+	# distance test on most frames and only rebuilds when you have moved far
+	# enough, which is what keeps the near forest dense and the far field free.
+	if flora != null and player != null and not _building:
+		flora.populate(player.global_position)
 
 func _on_regenerate(new_seed: int) -> void:
 	VistaSettings.world_seed = new_seed

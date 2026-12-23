@@ -53,8 +53,9 @@ const TIERS := {
 		"ponds": 3,
 		"water": 1,
 		"aniso": 1,
-		"far": 900.0,
-		"lod_range": 120.0,
+		"far": 120.0,
+		"lod_range": 45.0,
+		"fog": 0.020,
 	},
 	Quality.MEDIUM: {
 		"name": "Medium",
@@ -82,8 +83,9 @@ const TIERS := {
 		"ponds": 6,
 		"water": 2,
 		"aniso": 2,
-		"far": 1400.0,
-		"lod_range": 170.0,
+		"far": 135.0,
+		"lod_range": 62.0,
+		"fog": 0.016,
 	},
 	Quality.HIGH: {
 		"name": "High",
@@ -113,6 +115,7 @@ const TIERS := {
 		"aniso": 3,
 		"far": 2000.0,
 		"lod_range": 220.0,
+		"fog": 0.0021,
 	},
 	Quality.ULTRA: {
 		"name": "Ultra",
@@ -142,6 +145,7 @@ const TIERS := {
 		"aniso": 4,
 		"far": 2600.0,
 		"lod_range": 280.0,
+		"fog": 0.0018,
 	},
 }
 

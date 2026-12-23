@@ -37,6 +37,17 @@ var material: ShaderMaterial
 var collision_body: StaticBody3D
 
 var _seed: int = 0
+## --- contract for scripts/flora/ (the shared vegetation module) -----------
+## FloraSystem reads `world_seed`, `sea_level`, `sample_column()` and
+## `get_height()`. These exist so World D can use the shared flora without
+## touching the flora module itself.
+var world_seed: int = 0
+## World D has no ocean, so this sits below the lowest ground: nothing counts
+## as "underwater" and the river-bank term does the water gating instead.
+var sea_level: float = 0.0
+## Set by VistaWorld once hydrology exists, so sample_column() can report how
+## wet a spot is without the terrain depending on hydrology.
+var water_lookup: VistaHydrology = null
 var _noise := {}
 var _chunk_root: Node3D
 var _built: Array[MeshInstance3D] = []
@@ -45,6 +56,7 @@ var _built: Array[MeshInstance3D] = []
 
 func prepare(seed_value: int) -> void:
 	_seed = seed_value
+	world_seed = seed_value
 	var t: Dictionary = VistaSettings.tier()
 	grid = int(t["grid"])
 	quads = int(t["quads"])
@@ -219,6 +231,30 @@ func height_at_tri(x: float, z: float) -> float:
 	if u + v <= 1.0:
 		return h00 + u * (h10 - h00) + v * (h01 - h00)
 	return h11 + (1.0 - u) * (h01 - h11) + (1.0 - v) * (h10 - h11)
+
+## Vector4(height, mountain, plateau, river_bank) — the column contract that
+## FloraSystem.sample_column() expects. Only .x and .w are read by the flora
+## placement code today, but the other two are filled honestly.
+func sample_column(x: float, z: float) -> Vector4:
+	var h: float = height_at(x, z)
+	var span: float = maxf(max_h - min_h, 1.0)
+	var rel: float = (h - min_h) / span
+	var e: float = cell
+	var gx: float = (height_at(x + e, z) - h) / e
+	var gz: float = (height_at(x, z + e) - h) / e
+	var grad: float = sqrt(gx * gx + gz * gz)
+	var flat: float = clampf(1.0 - grad * 1.7, 0.0, 1.0)
+	var mountain: float = clampf((rel - 0.42) / 0.42, 0.0, 1.0)
+	var plateau: float = clampf((rel - 0.10) / 0.55, 0.0, 1.0) * flat
+	var bank: float = 0.0
+	if water_lookup != null:
+		# Sharpen the moisture field: FloraSystem vetoes trees above 0.12, and a
+		# soft falloff would carve a 30 m treeless band along every river.
+		bank = smoothstep(0.58, 0.96, water_lookup.moisture_at(x, z))
+	return Vector4(h, mountain, plateau, bank)
+
+func get_height(x: float, z: float) -> float:
+	return height_at(x, z)
 
 func normal_at(x: float, z: float) -> Vector3:
 	var d: float = cell
