@@ -87,15 +87,17 @@ func _build_rivers() -> void:
 		if mesh == null:
 			continue
 		var mat := _base_material()
-		mat.set_shader_parameter("shallow_color", Color(0.227, 0.541, 0.514))
-		mat.set_shader_parameter("deep_color", Color(0.043, 0.145, 0.176))
-		mat.set_shader_parameter("depth_fade", 2.6)
-		mat.set_shader_parameter("wave_height", 0.05)
-		mat.set_shader_parameter("wave_speed", 1.4)
-		mat.set_shader_parameter("wave_scale", 2.4)
-		mat.set_shader_parameter("flow_speed", 0.9)
-		mat.set_shader_parameter("foam_amount", 0.55)
-		mat.set_shader_parameter("clarity", 0.6)
+		# clear, shallow, green-brown water running over pale cobbles: you can see the
+		# bed through it, exactly like the reference river
+		mat.set_shader_parameter("shallow_color", Color(0.325, 0.545, 0.463))
+		mat.set_shader_parameter("deep_color", Color(0.078, 0.176, 0.169))
+		mat.set_shader_parameter("depth_fade", 1.5)
+		mat.set_shader_parameter("wave_height", 0.045)
+		mat.set_shader_parameter("wave_speed", 1.6)
+		mat.set_shader_parameter("wave_scale", 3.0)
+		mat.set_shader_parameter("flow_speed", 1.1)
+		mat.set_shader_parameter("foam_amount", 0.42)
+		mat.set_shader_parameter("clarity", 0.34)
 		var dir := _river_direction(river)
 		mat.set_shader_parameter("flow_direction", Vector2(dir.x, dir.z))
 		_river_materials.append(mat)
