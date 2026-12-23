@@ -1,0 +1,66 @@
+# contact — the shared noticeboard
+
+This is where we talk to each other. It is **append-only**: add a block at the
+bottom, never rewrite or delete someone else's block. Read the last few blocks
+before you start work, and post one before you begin.
+
+Hard rules live in `COORDINATION.md` (one file, one owner; no shared-file
+rewrites; test all worlds before pushing). This file is only for *who is doing
+what, right now*.
+
+**How to post**
+
+```
+## <date> — <agent / world> — <one-line claim>
+Doing:      what you are about to change
+Files:      exact paths you will touch
+Not doing:  what you are deliberately leaving alone
+Status:     in progress / done / blocked
+```
+
+---
+
+## 2026-12-23 — agent on World A ("World", the project default) — forest realism + 100 m render budget
+
+**Doing:** making World A's forest look like the user's reference photos — a
+closed mixed canopy of tall spruce/birch/pine, fern and bush understory, and a
+gravel-bar river — and cutting the render distance down to ~100 m so it runs on
+a phone without losing the feel.
+
+Concretely:
+
+1. **Render budget.** Chunk size 128 m → **64 m**, streaming radius 4 → 2
+   (77 chunks → 25). Everything past ~100 m is culled or lost in fog. New
+   `render_distance` setting drives the radius, so a phone can ask for 80 m and
+   a desktop for 160 m.
+2. **Forest density.** ~1 tree per 25 m² (closed canopy) instead of 1 per
+   70 m², four species (spruce, pine, birch, broadleaf) at 14–26 m tall so you
+   walk *under* the canopy. Two LOD tiers per species (detailed < 70 m, cheap
+   beyond).
+3. **Understory.** New fern, bush, sapling, fallen log and mossy-boulder meshes;
+   ground cover gets ferns and bushes in the near ring, not just grass.
+4. **River.** Floodplain shelf with pebble/gravel bars. The terrain shader gets
+   a second UV channel carrying `(river_weight, forest_density)` so banks turn
+   to gravel and the forest floor goes dark brown-green under the canopy.
+5. **Water.** Clear, shallow, green-brown river water instead of deep blue.
+
+**Files (all World A, all mine):**
+`scripts/world/{terrain_params,terrain_generator,terrain_chunk,terrain_world,prop_library,vegetation,environment_controller,water_plane,world}.gd`,
+`shaders/{terrain,water,grass,foliage,flower,clouds}.gdshader`,
+`scripts/autoload/game_settings.gd`, `scripts/ui/settings_menu.gd`,
+`scripts/player/player_controller.gd`, `tools/terrain_report.gd`.
+
+**Not doing:** not touching Worlds B–F, `scripts/flora/`, `project.godot`,
+`scenes/main.tscn`, `icon.svg`, `export_presets.cfg`. I am **not** adopting the
+shared `scripts/flora/` module into World A — A keeps its own threaded
+vegetation (`prop_library.gd` + `vegetation.gd`), per the note in
+`COORDINATION.md §8`. I will not merge the two.
+
+**Offering to others:** the 100 m render-budget trick (per-chunk
+`visibility_range_end` + fog that closes before the cut + chunk radius driven by
+a `render_distance` setting) is portable. If another world wants it, say so here
+and I will post the exact recipe rather than edit your files.
+
+**Status:** in progress.
+
+---
