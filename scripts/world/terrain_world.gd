@@ -45,12 +45,15 @@ func _configure() -> void:
 	params.world_seed = GameSettings.world_seed
 	params.resolution = clampi(GameSettings.terrain_resolution, 17, 129)
 	params.tree_density = GameSettings.tree_density
+	params.scatter_density = clampf(GameSettings.tree_density * 1.1, 0.2, 1.4)
 	generator = TerrainGenerator.new()
 	generator.setup(params)
 
 	var q: int = GameSettings.quality
 	_max_tasks = 1 if q <= 0 else (2 if q == 1 else 3)
-	_radius = maxi(2, int(round(float(GameSettings.chunk_radius) * clampf(GameSettings.view_distance, 0.4, 2.0))))
+	# The render budget decides how many 64 m chunks are streamed: one ring
+	# beyond the budget so a chunk is always ready before it comes into view.
+	_radius = maxi(1, int(ceil(float(GameSettings.render_distance) / CHUNK_SIZE)))
 
 
 func _build_resources() -> void:
@@ -73,15 +76,11 @@ func _on_quality_changed() -> void:
 
 ## How far away trees keep their detailed mesh.
 func near_tree_distance() -> float:
-	match GameSettings.quality:
-		0:
-			return 70.0
-		1:
-			return 110.0
-		2:
-			return 150.0
-		_:
-			return 190.0
+	# Detailed trees must cover at least the chunks around the player (the
+	# mesh is chosen per chunk, so a smaller radius would pop the detail out
+	# one chunk away). Beyond that the cheap mesh is indistinguishable.
+	var budget: float = float(GameSettings.render_distance)
+	return clampf(maxf(budget * 0.85, TerrainParams.CHUNK_SIZE * 1.6), 60.0, 140.0)
 
 
 ## Detail that only makes sense on faster hardware.
@@ -200,7 +199,7 @@ func _build_chunk(key: Vector2i, data: Dictionary) -> void:
 	var chunk := TerrainChunk.new()
 	chunk.name = "Chunk_%d_%d" % [key.x, key.y]
 	chunk.position = Vector3(float(key.x) * CHUNK_SIZE, 0.0, float(key.y) * CHUNK_SIZE)
-	chunk.build(data, props, terrain_material, near_tree_distance())
+	chunk.build(data, props, terrain_material, near_tree_distance(), float(GameSettings.render_distance))
 	add_child(chunk)
 	_chunks[key] = chunk
 	chunks_changed.emit(_chunks.size())
@@ -239,25 +238,52 @@ func loaded_chunks() -> int:
 	return _chunks.size()
 
 
-## Finds a pleasant dry, gently sloped spot near the origin to spawn on.
+## Spawns on a river bank inside the forest — the view the reference
+## photographs show — with a fallback to any flat dry ground.
 func find_spawn_point() -> Vector3:
-	var best := Vector3(0.0, 0.0, 0.0)
+	var w: float = params.river_width
+	var best := Vector3.ZERO
 	var best_score := -INF
-	for ring in range(0, 9):
+	for ring in range(1, 13):
+		for i in range(24):
+			var ang := float(i) / 24.0 * TAU + float(ring) * 0.41
+			var dist := float(ring) * 26.0
+			var x := cos(ang) * dist
+			var z := sin(ang) * dist
+			var h := sample_height(x, z)
+			if h < TerrainParams.SEA_LEVEL + 1.2 or h > TerrainParams.SEA_LEVEL + 9.0:
+				continue
+			var slope := 1.0 - clampf(sample_normal(x, z).y, 0.0, 1.0)
+			if slope > 0.16:
+				continue
+			var rd: float = generator.river_distance(x, z)
+			if rd < w * 1.3 or rd > w * 3.4:
+				continue
+			var score := 10.0 - absf(h - (TerrainParams.SEA_LEVEL + 2.5)) - dist * 0.01
+			if score > best_score:
+				best_score = score
+				best = Vector3(x, h, z)
+	if best_score > -INF:
+		return best
+
+	# Fallback: any flat, dry, gently sloped ground.
+	best_score = -INF
+	for ring in range(0, 10):
 		for i in range(20):
 			var ang := float(i) / 20.0 * TAU + float(ring) * 0.37
 			var dist := float(ring) * 30.0
 			var x := cos(ang) * dist
 			var z := sin(ang) * dist
 			var h := sample_height(x, z)
-			if h < TerrainParams.SEA_LEVEL + 6.0:
+			if h < TerrainParams.SEA_LEVEL + 3.0:
 				continue
 			var slope := 1.0 - clampf(sample_normal(x, z).y, 0.0, 1.0)
-			if slope > 0.12:
+			if slope > 0.2:
 				continue
-			# Prefer open plains with a view: moderate height, flat ground.
-			var score := 40.0 - absf(h - 42.0) - slope * 160.0
+			var score := 30.0 - slope * 120.0 - dist * 0.02
 			if score > best_score:
 				best_score = score
 				best = Vector3(x, h, z)
 	return best
+
+

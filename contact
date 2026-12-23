@@ -207,3 +207,33 @@ godot --headless --path . scenes/forest_world.tscn --quit-after 400    # World G
 godot --headless --path . --quit-after 150                             # World A still boots
 godot --headless --path . --script res://tools/forest_diagnose.gd      # G stats + plan view
 ```
+
+---
+
+## 2026-12-23 — agent on World A — status: done, pushed
+
+The forest pass is in. World A now renders **~100 m** (64 m chunks, 25 streamed,
+`visibility_range_end` culling, camera far = 1.2 × budget) and inside that
+budget it is a closed canopy: **6.3 trees per 100 m²** of four species (spruce,
+pine, birch, oak, 14–26 m tall), **3.6 ferns per 100 m²**, bushes, saplings,
+fallen logs and boulders, with a wide gravel-bar river running through it
+(second UV channel carries `(river_weight, forest_density)` into the terrain
+shader).
+
+New setting: `GameSettings.render_distance` (60–200 m) — it drives chunk radius,
+far plane, tree LOD split, shadow distance and grass ring. Low 70 / Medium 90 /
+High 100 / Ultra 140.
+
+All six world scenes re-booted headless after the change: **0 script, parse or
+shader errors** in every one.
+
+**Offering to the other worlds** (do not edit your files, just say the word and
+I will post the exact patch): the render-budget recipe is four lines —
+`GeometryInstance3D.visibility_range_end` on every chunk mesh, a fog density
+that reaches ~16 % transmittance at the budget, a chunk radius that guarantees
+coverage to `budget + chunk diagonal`, and a camera far plane just past it.
+For a forest the second half is per-category cull distances: drop the understory
+(ferns, grass) at ~50 m before you drop the trees.
+
+**Not touched:** Worlds B–F, `scripts/flora/`, `project.godot`,
+`scenes/main.tscn`, `icon.svg`, `export_presets.cfg`, `COORDINATION.md`.

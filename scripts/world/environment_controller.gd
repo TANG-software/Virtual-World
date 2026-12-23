@@ -16,6 +16,10 @@ var moon: DirectionalLight3D
 var cloud_layer: MeshInstance3D
 var cloud_material: ShaderMaterial
 
+## Fog thickness at the top of the render budget. 0.0165 leaves ~16 % of the
+## world visible at 100 m, which hides the far plane without looking like soup.
+const BASE_FOG_DENSITY := 0.0165
+
 var time_of_day := 9.0  # hours 0..24
 
 var _last_day_factor := -1.0
@@ -68,14 +72,16 @@ func _build_sky_and_environment() -> void:
 	env.fog_light_color = Color(0.74, 0.81, 0.88)
 	env.fog_light_energy = 1.0
 	env.fog_sun_scatter = 0.28
-	env.fog_density = 0.0075
-	env.fog_aerial_perspective = 0.6
-	env.fog_sky_affect = 0.28
-	env.fog_height = 62.0
-	env.fog_height_density = 0.32
-	env.fog_depth_curve = 1.5
-	env.fog_depth_begin = 15.0
-	env.fog_depth_end = 1400.0
+	# Tuned for the ~100 m render budget: transmittance is ~16 % at 100 m, so
+	# the far plane cut is never visible through the haze.
+	env.fog_density = BASE_FOG_DENSITY
+	env.fog_aerial_perspective = 0.55
+	env.fog_sky_affect = 0.30
+	env.fog_height = 52.0
+	env.fog_height_density = 0.26
+	env.fog_depth_curve = 1.4
+	env.fog_depth_begin = 8.0
+	env.fog_depth_end = 220.0
 
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = 0.016
@@ -84,7 +90,7 @@ func _build_sky_and_environment() -> void:
 	env.volumetric_fog_emission_energy = 0.0
 	env.volumetric_fog_gi_inject = 0.0
 	env.volumetric_fog_anisotropy = 0.55
-	env.volumetric_fog_length = 110.0
+	env.volumetric_fog_length = 90.0
 	env.volumetric_fog_detail_spread = 1.7
 	env.volumetric_fog_ambient_inject = 0.45
 	env.volumetric_fog_sky_affect = 0.3
@@ -189,13 +195,14 @@ func apply_settings() -> void:
 	environment.volumetric_fog_enabled = GameSettings.volumetric_fog
 	environment.ssao_enabled = GameSettings.ssao
 	environment.glow_enabled = GameSettings.glow
-	environment.fog_density = 0.0075 * clampf(GameSettings.fog_density, 0.0, 2.5)
+	environment.fog_density = BASE_FOG_DENSITY * clampf(GameSettings.fog_density, 0.0, 2.5)
 	environment.volumetric_fog_density = 0.016 * clampf(GameSettings.fog_density, 0.0, 2.5)
 	environment.fog_enabled = GameSettings.fog_density > 0.001
 
 	sun.shadow_enabled = GameSettings.shadows
 	if GameSettings.shadows:
-		sun.directional_shadow_max_distance = 520.0 if GameSettings.quality >= 2 else 260.0
+		# Shadows past the render budget can never be seen.
+		sun.directional_shadow_max_distance = clampf(float(GameSettings.render_distance) * 0.95, 50.0, 200.0)
 
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME if GameSettings.sky_realtime else Sky.PROCESS_MODE_INCREMENTAL
 	if cloud_layer:

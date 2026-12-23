@@ -4,22 +4,25 @@ extends RefCounted
 ## Created by TerrainWorld from GameSettings and handed (read-only) to the
 ## generator instances that run on worker threads.
 
-## Size of one terrain chunk in metres.
-const CHUNK_SIZE := 128.0
+## Size of one terrain chunk in metres. Kept small (64 m) so the render budget
+## can be spent on a dense forest instead of a distant empty hillside.
+const CHUNK_SIZE := 64.0
 ## Height at which the ocean / rivers sit.
 const SEA_LEVEL := 6.0
 
 var world_seed: int = 20241222
-## Vertices per chunk edge (33 low .. 81 ultra). Higher = smoother terrain.
+## Vertices per chunk edge. With CHUNK_SIZE 64, 65 means one vertex per metre.
 var resolution: int = 65
 ## Vertical scale of mountain ranges.
-var mountain_height: float = 250.0
+var mountain_height: float = 210.0
 ## Terrace step (metres) used for plateau / mesa tops.
-var plateau_step: float = 15.0
+var plateau_step: float = 10.0
 ## Base half-width of the river channels in noise space.
-var river_width: float = 0.055
-## Multiplier on scattered props (trees, rocks).
+var river_width: float = 0.095
+## Multiplier on scattered props (trees, shrubs).
 var tree_density: float = 1.0
+## Multiplier on the fine scatter (ferns, rocks, logs).
+var scatter_density: float = 1.0
 
 
 func spacing() -> float:
@@ -34,4 +37,5 @@ func duplicate_params() -> TerrainParams:
 	p.plateau_step = plateau_step
 	p.river_width = river_width
 	p.tree_density = tree_density
+	p.scatter_density = scatter_density
 	return p

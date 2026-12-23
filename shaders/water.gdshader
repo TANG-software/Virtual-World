@@ -1,17 +1,16 @@
 shader_type spatial;
-// Water: animated swell, analytic wave normals, fresnel-driven colour and a
-// soft foam band near the surface. No screen-space reads, so it works on the
-// mobile renderer too.
+// River and lake water for World A: shallow, clear and green-brown, so the
+// gravel bars underneath stay visible — as in the reference photographs.
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
-uniform vec3 shallow_color : source_color = vec3(0.15, 0.40, 0.45);
-uniform vec3 deep_color : source_color = vec3(0.02, 0.07, 0.13);
-uniform vec3 foam_color : source_color = vec3(0.86, 0.93, 0.96);
-uniform float wave_height = 0.32;
-uniform float wave_speed = 1.0;
-uniform float wave_scale = 0.14;
-uniform float smoothness = 0.95;
-uniform float alpha_base = 0.88;
+uniform vec3 shallow_color : source_color = vec3(0.255, 0.330, 0.285);
+uniform vec3 deep_color : source_color = vec3(0.055, 0.130, 0.135);
+uniform vec3 foam_color : source_color = vec3(0.780, 0.820, 0.800);
+uniform float wave_height = 0.10;
+uniform float wave_speed = 1.1;
+uniform float wave_scale = 0.22;
+uniform float smoothness = 0.96;
+uniform float alpha_base = 0.52;
 uniform float anim_speed = 1.0;
 uniform float detail = 1.0;
 
@@ -59,22 +58,24 @@ void fragment() {
 	float h0 = wave(p, t);
 	float hx = wave(p + vec2(e, 0.0), t);
 	float hz = wave(p + vec2(0.0, e), t);
-	float strength = mix(0.4, 1.6, detail);
-	vec3 n = normalize(vec3((h0 - hx) * 2.2 * strength, e * 2.6, (h0 - hz) * 2.2 * strength));
+	float strength = mix(0.3, 1.2, detail);
+	vec3 n = normalize(vec3((h0 - hx) * 1.8 * strength, e * 3.0, (h0 - hz) * 1.8 * strength));
 
 	vec3 view_dir = normalize(CAMERA_POSITION_WORLD - world_pos);
 	float fres = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0);
 
-	vec3 col = mix(deep_color, shallow_color, clamp(fres * 1.3 + 0.18, 0.0, 1.0));
+	// Looking straight down you see the bed; at a glancing angle you see sky.
+	vec3 col = mix(deep_color, shallow_color, clamp(fres * 1.1 + 0.45, 0.0, 1.0));
 
-	// A hint of foam where the surface faces away from the viewer.
-	float foam = smoothstep(0.55, 0.95, vnoise(world_pos.xz * 0.35 + vec2(t * 0.1, 0.0)));
-	col = mix(col, foam_color, foam * 0.10 * detail);
+	// A little ripple foam where the surface folds.
+	float foam = smoothstep(0.62, 0.95, vnoise(world_pos.xz * 0.55 + vec2(t * 0.12, 0.0)));
+	col = mix(col, foam_color, foam * 0.06 * detail);
 
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALBEDO = col;
 	ROUGHNESS = clamp(1.0 - smoothness, 0.02, 1.0);
 	METALLIC = 0.0;
-	SPECULAR = 0.55;
-	ALPHA = clamp(alpha_base + fres * 0.12, 0.0, 1.0);
+	SPECULAR = 0.6;
+	// Clear water: the bed shows through, more so when you look down into it.
+	ALPHA = clamp(alpha_base + fres * 0.40, 0.0, 1.0);
 }

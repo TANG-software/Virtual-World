@@ -42,7 +42,9 @@ func _on_settings_changed(section: String) -> void:
 
 
 func _configure() -> void:
-	_radius = 1 if GameSettings.quality <= 0 else 2
+	# The grass ring always fits inside the render budget.
+	var budget: float = float(GameSettings.render_distance)
+	_radius = clampi(int(round(budget / (PATCH_SIZE * 2.0))), 1, 3)
 	_max_tasks = 1 if GameSettings.quality <= 0 else 2
 
 

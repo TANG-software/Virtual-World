@@ -35,8 +35,10 @@ func _world_report() -> void:
 		terrain.chunk_count(), player.global_position, player.on_ground, GameSettings.quality_name()])
 	print("[report] terrain height at spawn=%.1f  sea=%.1f" % [
 		sample_height_at_spawn(), terrain.sea_level()])
-	print("[report] terrain props: trees=%d shrubs=%d rocks=%d" % [
-		_count_instances(terrain, "TreesFar"), _count_instances(terrain, "Shrubs"), _count_instances(terrain, "Rocks")])
+	print("[report] terrain props: trees=%d ferns=%d bushes=%d saplings=%d logs=%d rocks=%d" % [
+		_count_instances(terrain, "TreesFar"), _count_instances(terrain, "Ferns"),
+		_count_instances(terrain, "Bushes"), _count_instances(terrain, "Saplings"),
+		_count_instances(terrain, "Logs"), _count_instances(terrain, "Rocks")])
 	print("[report] vegetation: patches=%d grass=%d flowers=%d herbs=%d reeds=%d" % [
 		vegetation.get_child_count(), _count_instances(vegetation, "Grass"), _count_instances(vegetation, "Flowers"),
 		_count_instances(vegetation, "Herbs"), _count_instances(vegetation, "Reeds")])

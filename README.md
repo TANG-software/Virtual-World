@@ -586,3 +586,71 @@ greener so the gravel reads through it.
    `for c in range(-half, half)`.
 2. **Everything floated.** The flora's `sink` values were positive, which lifts a
    plant above the ground. They must be negative.
+
+---
+
+## World A — forest pass (2026-12-23)
+
+World A was rebuilt around the reference photographs: a closed temperate forest
+with a gravel-bar river running through it, sized for a **~100 m render budget**
+so it plays on a phone.
+
+### The render budget is the design constraint
+
+| Knob | Before | Now |
+|---|---|---|
+| Chunk size | 128 m | **64 m** |
+| Chunks streamed | 77 | **25** |
+| Visible geometry | to 512 m | **~100 m** (`visibility_range_end`) |
+| Camera far plane | 5000 m | `1.2 × budget + 15 m` |
+
+`GameSettings.render_distance` (60–200 m, slider in settings) drives the chunk
+radius, the camera far plane, the tree LOD split, the shadow distance and the
+grass ring radius. Fog is tuned so transmittance is ~16 % at the budget, which
+is what hides the far-plane cut instead of showing a wall of sky.
+
+### Forest
+
+Four species, all built in code: **spruce** (14–26 m, tiers that droop down the
+trunk), **pine** (bare trunk, crown at the top), **birch** (white trunk, airy
+crown) and **oak** (thick trunk, wide crown). Species is chosen by altitude and
+moisture. Measured: **6.3 trees per 100 m²** — a closed canopy you walk under.
+
+Understory: **ferns** (3.6 per 100 m²), bushes, saplings, fallen logs, boulders,
+and a near-field ring of grass, herbs, wildflowers and shoreline reeds.
+
+Two LOD tiers per species: detailed inside the near distance, a cheap mesh
+beyond, switched by `visibility_range` so there is no LOD logic to maintain.
+
+### River
+
+The river is a **wide floodplain with the channel cut into it**: the banks fall
+away over tens of metres, the channel drops below the water line, and the flat
+shelf left behind is the gravel bar. The terrain shader receives a second UV
+channel — `UV2 = (river_weight, forest_density)` — so bars turn to pebble gravel
+and the ground under the canopy goes dark leaf-litter and moss. Water is clear
+and green (alpha 0.52), so the gravel shows through it.
+
+### Mobile
+
+* Per-category cull distances: ferns 52 m, saplings 62 m, logs 70 m, bushes 74 m,
+  rocks 90 m, trees and terrain at the full budget. Understory is where most of
+  the frame time goes, so it is the first thing dropped.
+* Tree shadows only on Medium and above; far-tree meshes never cast.
+* Presets: Low 70 m / Medium 90 m / High 100 m / Ultra 140 m, each with its own
+  terrain resolution, tree density and grass density.
+
+### Numbers (headless, around the spawn)
+
+| Preset | chunks | trees | ferns | bushes | grass | reeds |
+|---|---|---|---|---|---|---|
+| Low | 25 | 1 907 | 1 189 | 219 | 517 | 90 |
+| Medium | 25 | 3 857 | 2 605 | 450 | 2 237 | 840 |
+| High | 25 | 6 451 | 4 258 | 770 | 3 285 | 1 281 |
+
+`godot --headless --script res://tools/terrain_report.gd` prints terrain,
+ecology and scatter statistics; `-- --world-report` prints the live counts.
+
+**Known limitation:** tree trunks have no colliders — you can walk through a
+trunk. Terrain contact is analytic (see `PlayerController`); adding trunk
+capsules near the player is the natural next step.

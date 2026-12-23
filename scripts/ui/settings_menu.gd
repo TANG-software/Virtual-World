@@ -123,13 +123,14 @@ func _build_graphics() -> void:
 	_row("Render scale", scale, _value_label(scale))
 	_rows["render_scale"] = scale
 
-	var vd := _slider(0.4, 1.6, 0.05, GameSettings.view_distance, func(v: float) -> void:
-		GameSettings.view_distance = v)
-	vd.drag_ended.connect(func(_c: bool) -> void:
-		GameSettings.quality_changed.emit()
-		GameSettings.save_settings())
-	_row("View distance", vd, _value_label(vd))
-	_rows["view_distance"] = vd
+	# The render budget is the single most important mobile setting: it decides
+	# how many 64 m chunks stream and where the far plane sits.
+	var rd := _slider(60.0, 200.0, 5.0, GameSettings.render_distance, func(v: float) -> void:
+		GameSettings.render_distance = int(v))
+	rd.drag_ended.connect(func(_c: bool) -> void:
+		GameSettings.set_render_distance(GameSettings.render_distance))
+	_row("Render distance (m)", rd, _value_label(rd))
+	_rows["render_distance"] = rd
 
 	var fog := _slider(0.0, 2.5, 0.05, GameSettings.fog_density, func(v: float) -> void:
 		GameSettings.fog_density = v
@@ -324,7 +325,7 @@ func _refresh() -> void:
 		var q: OptionButton = _rows["quality"]
 		q.select(clampi(GameSettings.quality, 0, 3))
 	_set_slider("render_scale", GameSettings.render_scale)
-	_set_slider("view_distance", GameSettings.view_distance)
+	_set_slider("render_distance", GameSettings.render_distance)
 	_set_slider("fog_density", GameSettings.fog_density)
 	_set_slider("anim_speed", GameSettings.animation_speed)
 	_set_slider("day_length", GameSettings.day_length)

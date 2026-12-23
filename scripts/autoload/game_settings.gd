@@ -32,6 +32,7 @@ const PRESETS := {
 		"view_distance": 0.55,
 		"terrain_resolution": 33,
 		"chunk_radius": 2,
+		"render_distance": 70,
 		"tree_density": 0.30,
 		"grass_density": 0.60,
 		"water_detail": 0.0,
@@ -49,6 +50,7 @@ const PRESETS := {
 		"view_distance": 0.75,
 		"terrain_resolution": 49,
 		"chunk_radius": 3,
+		"render_distance": 90,
 		"tree_density": 0.60,
 		"grass_density": 0.85,
 		"water_detail": 0.5,
@@ -66,6 +68,7 @@ const PRESETS := {
 		"view_distance": 1.0,
 		"terrain_resolution": 65,
 		"chunk_radius": 4,
+		"render_distance": 100,
 		"tree_density": 1.0,
 		"grass_density": 1.05,
 		"water_detail": 1.0,
@@ -83,6 +86,7 @@ const PRESETS := {
 		"view_distance": 1.35,
 		"terrain_resolution": 81,
 		"chunk_radius": 5,
+		"render_distance": 140,
 		"tree_density": 1.35,
 		"grass_density": 1.35,
 		"water_detail": 1.0,
@@ -103,6 +107,8 @@ var sky_realtime := true
 var view_distance := 1.0
 var terrain_resolution := 65
 var chunk_radius := 4
+## Render budget in metres: nothing past this is drawn (fog closes before it).
+var render_distance := 100
 var tree_density := 1.0
 var grass_density := 1.0
 var water_detail := 1.0
@@ -178,6 +184,7 @@ func _apply_preset(q: int) -> void:
 	view_distance = p["view_distance"]
 	terrain_resolution = p["terrain_resolution"]
 	chunk_radius = p["chunk_radius"]
+	render_distance = int(p["render_distance"])
 	tree_density = p["tree_density"]
 	grass_density = p["grass_density"]
 	water_detail = p["water_detail"]
@@ -217,6 +224,13 @@ func set_touch_controls(value: bool) -> void:
 	save_settings()
 
 
+## Render budget in metres. 60 = phone battery saver, 200 = desktop.
+func set_render_distance(value: int) -> void:
+	render_distance = clampi(value, 60, 220)
+	settings_changed.emit("graphics")
+	save_settings()
+
+
 ## Grass and ground-cover density multiplier (0 = off, 1.5 = lush).
 func set_grass_density(value: float) -> void:
 	grass_density = clampf(value, 0.0, 1.5)
@@ -245,6 +259,7 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "fog_density", fog_density)
 	cfg.set_value("graphics", "world_seed", world_seed)
 	cfg.set_value("graphics", "grass_density", grass_density)
+	cfg.set_value("graphics", "render_distance", render_distance)
 	cfg.set_value("graphics", "volumetric_fog", volumetric_fog)
 	cfg.set_value("graphics", "shadows", shadows)
 	cfg.set_value("graphics", "ssao", ssao)
@@ -272,6 +287,7 @@ func load_settings() -> void:
 	fog_density = float(cfg.get_value("graphics", "fog_density", fog_density))
 	world_seed = int(cfg.get_value("graphics", "world_seed", world_seed))
 	grass_density = float(cfg.get_value("graphics", "grass_density", grass_density))
+	render_distance = int(cfg.get_value("graphics", "render_distance", render_distance))
 	animations_enabled = bool(cfg.get_value("animation", "enabled", animations_enabled))
 	animation_speed = float(cfg.get_value("animation", "speed", animation_speed))
 	day_cycle = bool(cfg.get_value("animation", "day_cycle", day_cycle))

@@ -102,8 +102,7 @@ func _build_rig() -> void:
 	_camera = Camera3D.new()
 	_camera.name = "Camera"
 	_camera.fov = 72.0
-	_camera.near = 0.08
-	_camera.far = 5000.0
+	_camera.near = 0.06
 	_camera.current = true
 	_pitch_node.add_child(_camera)
 	_apply_camera_mode()
@@ -121,6 +120,9 @@ func _apply_camera_mode() -> void:
 		_camera.fov = 78.0
 	if _model:
 		_model.visible = third_person
+	# Nothing past the render budget is drawn, so the far plane sits just
+	# beyond it — that is what keeps the frame time flat on a phone.
+	_camera.far = clampf(float(GameSettings.render_distance) * 1.2 + 15.0, 90.0, 280.0)
 	camera_mode_changed.emit(third_person)
 
 

@@ -4,7 +4,7 @@ extends MeshInstance3D
 ## Rivers, lakes and the ocean are all carved below this plane, so the same
 ## mesh fills every one of them.
 
-const SIZE := 2600.0
+const SIZE := 900.0
 
 var material: ShaderMaterial
 var _mesh: PlaneMesh
@@ -29,7 +29,7 @@ func _ready() -> void:
 
 
 func _rebuild_subdivisions() -> void:
-	var sub := 128 if GameSettings.quality >= 2 else (64 if GameSettings.quality == 1 else 24)
+	var sub := 96 if GameSettings.quality >= 2 else (48 if GameSettings.quality == 1 else 16)
 	_mesh.subdivide_width = sub
 	_mesh.subdivide_depth = sub
 

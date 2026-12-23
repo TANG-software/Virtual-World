@@ -1,30 +1,42 @@
 class_name TerrainChunk
 extends Node3D
-## One 128 m tile of terrain: the ground mesh plus every plant and rock that
-## grows on it. Built on the main thread from data prepared by a worker.
+## One 64 m tile of terrain: the ground mesh plus everything growing on it.
 ##
-## Trees are split into three species for close-up detail and one shared cheap
-## mesh for distance, using visibility ranges so only one set is drawn.
+## Every piece of geometry in the chunk carries a visibility range, which is
+## how the ~100 m render budget is enforced: past `render_distance` the chunk
+## simply stops being drawn. Trees switch to a cheap mesh at `near_distance`.
 
 var mesh_instance: MeshInstance3D
 
 
 func build(data: Dictionary, props: PropLibrary, terrain_material: Material,
-		near_distance := 150.0) -> void:
-	_build_surface(data, terrain_material)
+		near_distance := 70.0, render_distance := 100.0) -> void:
+	# A chunk is drawn while its origin is inside the budget plus half its
+	# diagonal, so the far corner of the last visible chunk still renders.
+	var cull: float = render_distance + TerrainParams.CHUNK_SIZE * 0.72
+
+	_build_surface(data, terrain_material, cull)
 	var min_h: float = data["min_height"]
 	var max_h: float = data["max_height"]
-	_build_trees(data["trees"], props, min_h, max_h, near_distance)
-	_build_category("Shrubs", props.shrub_mesh, data["shrubs"], min_h, max_h, 0.0, 400.0)
-	_build_category("Rocks", props.rock_mesh, data["rocks"], min_h, max_h, 0.0, 1200.0)
+	_build_trees(data["trees"], props, min_h, max_h, near_distance, cull)
+
+	# Understory only matters close up. Culling it early is where most of the
+	# mobile frame budget comes from: ferns are 20 tris each and there are
+	# thousands of them.
+	_build_category("Ferns", props.fern_mesh, data["ferns"], min_h, max_h, minf(cull, 52.0), false)
+	_build_category("Bushes", props.bush_mesh, data["bushes"], min_h, max_h, minf(cull, 74.0), false)
+	_build_category("Saplings", props.sapling_mesh, data["saplings"], min_h, max_h, minf(cull, 62.0), false)
+	_build_category("Logs", props.log_mesh, data["logs"], min_h, max_h, minf(cull, 70.0), true)
+	_build_category("Rocks", props.rock_mesh, data["rocks"], min_h, max_h, minf(cull, 90.0), true)
 
 
-func _build_surface(data: Dictionary, terrain_material: Material) -> void:
+func _build_surface(data: Dictionary, terrain_material: Material, cull: float) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data["verts"]
 	arrays[Mesh.ARRAY_NORMAL] = data["normals"]
 	arrays[Mesh.ARRAY_TEX_UV] = data["uvs"]
+	arrays[Mesh.ARRAY_TEX_UV2] = data["uv2s"]
 	arrays[Mesh.ARRAY_INDEX] = data["indices"]
 
 	var mesh := ArrayMesh.new()
@@ -36,6 +48,8 @@ func _build_surface(data: Dictionary, terrain_material: Material) -> void:
 	mesh_instance.name = "Surface"
 	mesh_instance.mesh = mesh
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mesh_instance.visibility_range_end = cull
+	mesh_instance.visibility_range_end_margin = 12.0
 	add_child(mesh_instance)
 
 	# Ground collision is analytic (see PlayerController), so chunks carry no
@@ -43,38 +57,42 @@ func _build_surface(data: Dictionary, terrain_material: Material) -> void:
 
 
 func _build_trees(trees: Array, props: PropLibrary, min_h: float, max_h: float,
-		near_distance: float) -> void:
+		near_distance: float, cull: float) -> void:
 	if trees.is_empty():
 		return
 
-	var per_species: Array = [[], [], []]
-	var all: Array = []
+	var species_count: int = props.tree_near.size()
+	var per_species: Array = []
+	for i in range(species_count):
+		per_species.append([])
 	for t in trees:
-		var tr: Transform3D = t["transform"]
-		all.append(tr)
-		var sp: int = clampi(int(t["species"]), 0, props.tree_near.size() - 1)
-		per_species[sp].append(tr)
+		var sp: int = clampi(int(t["species"]), 0, species_count - 1)
+		per_species[sp].append(t["transform"])
 
-	# Close up: full detail, one MultiMesh per species.
-	for i in range(props.tree_near.size()):
+	var tree_shadows: bool = GameSettings.shadows and GameSettings.quality >= 1
+	for i in range(species_count):
 		var list: Array = per_species[i]
 		if list.is_empty():
 			continue
 		var near := _make_multimesh(props.tree_near[i], list, min_h, max_h)
 		near.name = "TreesNear%d" % i
+		near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tree_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		near.visibility_range_end = near_distance
+		near.visibility_range_end_margin = 10.0
 		add_child(near)
 
-	# Far away: one cheap mesh for the whole forest.
-	var far := _make_multimesh(props.tree_far, all, min_h, max_h)
-	far.name = "TreesFar"
-	far.visibility_range_begin = near_distance * 0.92
-	far.visibility_range_end = 1500.0
-	add_child(far)
+		var far := _make_multimesh(props.tree_far[i], list, min_h, max_h)
+		far.name = "TreesFar%d" % i
+		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		far.visibility_range_begin = near_distance * 0.9
+		far.visibility_range_begin_margin = 8.0
+		far.visibility_range_end = cull
+		far.visibility_range_end_margin = 12.0
+		add_child(far)
 
 
 func _build_category(node_name: String, source: Mesh, items: Array, min_h: float,
-		max_h: float, range_begin: float, range_end: float) -> void:
+		max_h: float, cull: float, shadows: bool) -> void:
 	if source == null or items.is_empty():
 		return
 	var list: Array = []
@@ -82,8 +100,9 @@ func _build_category(node_name: String, source: Mesh, items: Array, min_h: float
 		list.append(item["transform"])
 	var mmi := _make_multimesh(source, list, min_h, max_h)
 	mmi.name = node_name
-	mmi.visibility_range_begin = range_begin
-	mmi.visibility_range_end = range_end
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = cull
+	mmi.visibility_range_end_margin = 10.0
 	add_child(mmi)
 
 
